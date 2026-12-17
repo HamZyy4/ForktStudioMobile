@@ -1,5 +1,7 @@
 package com.forkt.studio.ui.panels
 
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,6 +64,10 @@ fun Viewport3DPanel(
     var yaw by remember { mutableFloatStateOf(0.65f) }
     var pitch by remember { mutableFloatStateOf(0.45f) }
     var zoom by remember { mutableFloatStateOf(6.5f) }
+    val smooth = spring<Float>(stiffness = Spring.StiffnessMediumLow)
+    val yawAnim = animateFloatAsState(yaw, smooth, label = "yaw")
+    val pitchAnim = animateFloatAsState(pitch, smooth, label = "pitch")
+    val zoomAnim = animateFloatAsState(zoom, smooth, label = "zoom")
     var showWireframe by remember { mutableStateOf(false) }
 
     val boxes = remember(vm.project.rootInstances) {
@@ -152,10 +158,10 @@ fun Viewport3DPanel(
                 .background(Color(0xFF0D131F))
                 .border(1.dp, ForktColors.BorderSubtle, RoundedCornerShape(16.dp))
                 .pointerInput(Unit) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        yaw += dragAmount.x * 0.008f
-                        pitch = (pitch + dragAmount.y * 0.008f).coerceIn(-1.35f, 1.35f)
+                    detectTransformGestures { _, pan, gestureZoom, _ ->
+                        yaw -= pan.x * 0.008f
+                        pitch = (pitch + pan.y * 0.008f).coerceIn(-1.35f, 1.35f)
+                        zoom = (zoom * gestureZoom).coerceIn(1f, 30f)
                     }
                 }
                 .pointerInput(boxes) {
@@ -174,23 +180,23 @@ fun Viewport3DPanel(
                 val h = size.height
                 val cxScreen = w / 2f
                 val cyScreen = h / 2f
-                val scale = zoom * (minOf(w, h) / 420f)
+                val scale = zoomAnim.value * (minOf(w, h) / 420f)
 
-                val cosY = cos(yaw); val sinY = sin(yaw)
-                val cosP = cos(pitch); val sinP = sin(pitch)
+                val cosY = cos(yawAnim.value); val sinY = sin(yawAnim.value)
+                val cosP = cos(pitchAnim.value); val sinP = sin(pitchAnim.value)
 
                 fun projectPoint(px: Float, py: Float, pz: Float): Triple<Float, Float, Float> {
                     // Rotate around Y (yaw)
                     val x1 = px * cosY - pz * sinY
                     val z1 = px * sinY + pz * cosY
                     // Rotate around X (pitch)
-                    val y2 = py * cosP - z1 * sinP
-                    val z2 = py * sinP + z1 * cosP
+                    val y2 = py * cosP + z1 * sinP
+                    val z2 = z1 * cosP - py * sinP
                     // Perspective factor
                     val camDist = 140f
                     val persp = camDist / (camDist + z2).coerceAtLeast(18f)
                     return Triple(
-                        cxScreen + x1 * scale * persp,
+                        cxScreen - x1 * scale * persp,
                         cyScreen - y2 * scale * persp,
                         z2
                     )

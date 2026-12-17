@@ -217,9 +217,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         statusBanner = "Redo applied"
     }
 
-    fun addInstance(className: String, parentUid: String?) {
+    fun addInstance(className: String, parentUid: String?, extra: Map<String, RobloxPropertyValue> = emptyMap()) {
         pushUndoSnapshot()
-        val created = RobloxTemplates.createInstance(className)
+        val base = RobloxTemplates.createInstance(className)
+        val created = base.copy(properties = LinkedHashMap(base.properties).apply { putAll(extra) })
         project = project.addChild(parentUid, created)
         if (parentUid != null) {
             expandedUids = expandedUids + parentUid

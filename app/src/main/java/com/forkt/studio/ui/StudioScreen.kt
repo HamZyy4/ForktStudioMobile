@@ -1,5 +1,6 @@
 package com.forkt.studio.ui
 
+import com.forkt.studio.ui.panels.ViewportWithProperties
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -280,7 +281,7 @@ fun StudioScreen(
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     when (vm.activeTab) {
                         StudioTab.EXPLORER -> ExplorerPanel(vm)
-                        StudioTab.VIEWPORT -> Viewport3DPanel(vm)
+                        StudioTab.VIEWPORT -> ViewportWithProperties(vm)
                         StudioTab.SCRIPT -> ScriptEditorPanel(vm)
                         StudioTab.PROPERTIES -> PropertiesPanel(vm)
                         StudioTab.CLOUD -> CloudAndDocsPanel(vm)

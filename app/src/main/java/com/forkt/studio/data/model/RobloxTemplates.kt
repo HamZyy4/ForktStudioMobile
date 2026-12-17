@@ -8,7 +8,53 @@ data class RobloxClassSpec(
 )
 
 object RobloxTemplates {
-    val creatableClasses: List<RobloxClassSpec> = listOf(
+    val creatableClasses: List<RobloxClassSpec> get() = (baseClasses + extraClasses).distinctBy { it.className }
+
+    private val extraClasses = listOf(
+        plain("Decal", "Visual"),
+        plain("Texture", "Visual"),
+        plain("SurfaceAppearance", "Visual"),
+        plain("ParticleEmitter", "Visual"),
+        plain("Beam", "Visual"),
+        plain("Trail", "Visual"),
+        plain("Highlight", "Visual"),
+        plain("PointLight", "Lighting"),
+        plain("SpotLight", "Lighting"),
+        plain("SurfaceLight", "Lighting"),
+        plain("Sky", "Lighting"),
+        plain("Atmosphere", "Lighting"),
+        plain("Sound", "Audio"),
+        plain("SoundGroup", "Audio"),
+        plain("ScreenGui", "GUI"),
+        plain("Frame", "GUI"),
+        plain("TextLabel", "GUI"),
+        plain("TextButton", "GUI"),
+        plain("TextBox", "GUI"),
+        plain("ImageLabel", "GUI"),
+        plain("ImageButton", "GUI"),
+        plain("ScrollingFrame", "GUI"),
+        plain("UICorner", "GUI"),
+        plain("UIListLayout", "GUI"),
+        plain("UIStroke", "GUI"),
+        plain("RemoteEvent", "Gameplay"),
+        plain("RemoteFunction", "Gameplay"),
+        plain("BindableEvent", "Gameplay"),
+        plain("Attachment", "Gameplay"),
+        plain("ProximityPrompt", "Gameplay"),
+        plain("ClickDetector", "Gameplay"),
+        plain("Tool", "Gameplay"),
+        plain("StringValue", "Values"),
+        plain("IntValue", "Values"),
+        plain("NumberValue", "Values"),
+        plain("BoolValue", "Values"),
+        plain("ObjectValue", "Values"),
+    )
+
+    private fun plain(name: String, group: String) = RobloxClassSpec(name, group, name) {
+        linkedMapOf("Name" to RobloxPropertyValue.StringVal(name))
+    }
+
+    private val baseClasses: List<RobloxClassSpec> = listOf(
         RobloxClassSpec("Part", "3D Objects", "Standard 3D brick block") {
             linkedMapOf(
                 "Name" to RobloxPropertyValue.StringVal("Part"),
