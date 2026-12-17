@@ -1,5 +1,7 @@
 package com.forkt.studio.ui.panels
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -99,7 +101,23 @@ fun PropertiesPanel(
                 .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(entries, key = { "${instance.uid}:${it.key}" }) { (propName, propVal) ->
+            item(key = "missing") {
+                val absent = PropertySchema.missing(instance.className, instance.properties.keys)
+                if (absent.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+                    absent.forEach { (n, v) ->
+                        AssistChip(onClick = { vm.updateProperty(instance.uid, n, v) }, label = { Text("+ $n", fontSize = 11.sp) },
+                            modifier = Modifier.padding(end = 6.dp))
+                    }
+                }
+            }
+            val grouped = entries.groupBy { PropertySchema.category(it.key) }
+            PropertySchema.order.forEach { cat ->
+                val list = grouped[cat] ?: return@forEach
+                item(key = "h:$cat") {
+                    Text(cat.uppercase(), Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = ForktColors.AccentCyan,
+                        fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                items(list, key = { "${instance.uid}:${it.key}" }) { (propName, propVal) ->
                 PropertyEditorCard(
                     instance = instance,
                     propName = propName,
@@ -108,6 +126,7 @@ fun PropertiesPanel(
                     onOpenScript = { vm.openScriptInEditor(instance) },
                     onDelete = { vm.removeProperty(instance.uid, propName) }
                 )
+            }
             }
         }
     }

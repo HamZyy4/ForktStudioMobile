@@ -73,6 +73,7 @@ fun Viewport3DPanel(
     val yawAnim = animateFloatAsState(yaw, smooth, label = "yaw")
     val pitchAnim = animateFloatAsState(pitch, smooth, label = "pitch")
     val zoomAnim = animateFloatAsState(zoom, smooth, label = "zoom")
+    val camHold = remember { FloatArray(6) }
     var tx by remember { mutableFloatStateOf(0f) }
     var ty by remember { mutableFloatStateOf(0f) }
     var tz by remember { mutableFloatStateOf(0f) }
@@ -82,7 +83,6 @@ fun Viewport3DPanel(
     camHold[0] = yawAnim.value; camHold[1] = pitchAnim.value; camHold[2] = zoomAnim.value
     camHold[3] = txA; camHold[4] = tyA; camHold[5] = tzA
     var tool by remember { mutableIntStateOf(0) }
-    val camHold = remember { FloatArray(6) }
     var showWireframe by remember { mutableStateOf(false) }
 
     val boxes = remember(vm.project.rootInstances) {
