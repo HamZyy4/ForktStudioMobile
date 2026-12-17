@@ -1,5 +1,7 @@
 package com.forkt.studio.ui
 
+import com.forkt.studio.ui.panels.ScriptWorkspace
+import com.forkt.studio.ui.panels.CreditsDialog
 import com.forkt.studio.ui.panels.ViewportWithProperties
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -282,7 +284,7 @@ fun StudioScreen(
                     when (vm.activeTab) {
                         StudioTab.EXPLORER -> ExplorerPanel(vm)
                         StudioTab.VIEWPORT -> ViewportWithProperties(vm)
-                        StudioTab.SCRIPT -> ScriptEditorPanel(vm)
+                        StudioTab.SCRIPT -> ScriptWorkspace(vm)
                         StudioTab.PROPERTIES -> PropertiesPanel(vm)
                         StudioTab.CLOUD -> CloudAndDocsPanel(vm)
                     }
@@ -292,8 +294,7 @@ fun StudioScreen(
     }
 
     if (vm.showCreditsDialog) {
-        CreditsAndAboutDialog(
-            vm = vm,
+        CreditsDialog(
             onDismiss = { vm.showCreditsDialog = false }
         )
     }

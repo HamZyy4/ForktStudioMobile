@@ -1,5 +1,6 @@
 package com.forkt.studio.ui.panels
 
+import androidx.compose.ui.zIndex
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.Canvas
@@ -175,6 +176,15 @@ fun Viewport3DPanel(
                     }
                 }
         ) {
+            Row(
+                Modifier.align(Alignment.TopStart).zIndex(1f).padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf("Atas" to (0f to 1.35f), "Depan" to (0f to 0f), "Samping" to (1.5708f to 0f), "Iso" to (0.65f to 0.45f))
+                    .forEach { (name, angle) ->
+                        AssistChip(onClick = { yaw = angle.first; pitch = angle.second }, label = { Text(name, fontSize = 11.sp) })
+                    }
+            }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
@@ -236,6 +246,27 @@ fun Viewport3DPanel(
                 )
 
                 for (box in boxes) {
+                    val mesh = com.forkt.studio.data.AssetRepo.meshes[meshKey(box.instance)]
+                    if (mesh != null) {
+                        for (t in mesh.indices step 9) {
+                            val tri = (0..2).map { k ->
+                                val x = mesh[t + k * 3] * box.sx
+                                val y = mesh[t + k * 3 + 1] * box.sy
+                                val z = mesh[t + k * 3 + 2] * box.sz
+                                projectPoint(
+                                    box.cx + box.r00 * x + box.r01 * y + box.r02 * z,
+                                    box.cy + box.r10 * x + box.r11 * y + box.r12 * z,
+                                    box.cz + box.r20 * x + box.r21 * y + box.r22 * z
+                                )
+                            }
+                            val pts = tri.map { Offset(it.first, it.second) }
+                            val light = 0.7f + 0.3f * ((t / 9) % 3) / 2f
+                            faces.add(ProjectedFace(box.instance.uid, pts + pts[2], (tri[0].third + tri[1].third + tri[2].third) / 3f,
+                                Color(box.color.red * light, box.color.green * light, box.color.blue * light, box.alpha),
+                                box.instance.uid == vm.selectedUid))
+                        }
+                        continue
+                    }
                     val hx = box.sx / 2f; val hy = box.sy / 2f; val hz = box.sz / 2f
                     val localVerts = arrayOf(
                         floatArrayOf(-hx, -hy, -hz),

@@ -56,6 +56,7 @@ private val luauGlobals = setOf(
 private class LuauSyntaxTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
+        if (raw.length > 20_000) return TransformedText(text, OffsetMapping.Identity)
         val highlighted = buildAnnotatedString {
             append(raw)
             var i = 0
@@ -389,6 +390,16 @@ fun ScriptEditorPanel(
             val scrollState = rememberScrollState()
             val lines = remember(editorField.text) { editorField.text.split('\n').size.coerceAtLeast(1) }
 
+            val big = editorField.text.length > 30_000 || editorField.text.count { it == '\n' } > 800
+            if (big) {
+                // EditText native: hanya menggambar baris yang terlihat dan menggulir sendiri
+                key(activeScript.uid) {
+                    LargeScriptEditor(editorField, vm.scriptFontSizeSp.toFloat(), Modifier.weight(1f).fillMaxWidth()) {
+                        editorField = it
+                        vm.updateScriptSource(activeScript.uid, it.text)
+                    }
+                }
+            } else {
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -406,15 +417,14 @@ fun ScriptEditorPanel(
                         .padding(end = 8.dp),
                     horizontalAlignment = Alignment.End
                 ) {
-                    for (lineNum in 1..lines) {
-                        Text(
-                            text = lineNum.toString(),
-                            color = ForktColors.TextMuted,
-                            fontSize = vm.scriptFontSizeSp.sp,
-                            lineHeight = (vm.scriptFontSizeSp * 1.42f).sp,
-                            fontFamily = JetBrainsMonoFamily
-                        )
-                    }
+                    Text(
+                        text = remember(lines) { (1..lines).joinToString("\n") },
+                        color = ForktColors.TextMuted,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        fontSize = vm.scriptFontSizeSp.sp,
+                        lineHeight = (vm.scriptFontSizeSp * 1.42f).sp,
+                        fontFamily = JetBrainsMonoFamily
+                    )
                 }
                 Box(
                     modifier = Modifier
@@ -440,6 +450,7 @@ fun ScriptEditorPanel(
                         .weight(1f)
                         .padding(horizontal = 10.dp)
                 )
+            }
             }
 
             // Mobile Luau Quick-Symbol Bar

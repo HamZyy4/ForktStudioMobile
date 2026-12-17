@@ -1,5 +1,7 @@
 package com.forkt.studio.ui.panels
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -30,6 +32,8 @@ fun ViewportWithProperties(vm: StudioViewModel) {
         val height = (if (dragging) target else animated).coerceIn(closed, max)
         val density = LocalDensity.current
         var askAsset by remember { mutableStateOf(false) }
+        var askImport by remember { mutableStateOf(false) }
+        var showGui by remember { mutableStateOf(false) }
 
         Viewport3DPanel(vm, Modifier.padding(bottom = closed))
         Column(
@@ -48,17 +52,35 @@ fun ViewportWithProperties(vm: StudioViewModel) {
                         dragging = false
                         target = if (target > max * 0.75f) max else if (target > max * 0.3f) max * 0.55f else closed
                     }
-                ).padding(horizontal = 16.dp),
+                ).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("═  " + (vm.selectedInstance()?.name ?: "Properti"), Modifier.weight(1f), maxLines = 1)
-                TextButton(onClick = { askAsset = true }) { Text("+ Asset ID") }
+                Text("═  " + (vm.selectedInstance()?.name ?: "Properti"), Modifier.width(90.dp), maxLines = 1)
+                Box {
+                    var menu by remember { mutableStateOf(false) }
+                    TextButton(onClick = { menu = true }) { Text("Plugin") }
+                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        listOf(
+                            Triple("Anchor semua part", "Anchored", true),
+                            Triple("Unanchor semua part", "Anchored", false),
+                            Triple("Matikan semua collision", "CanCollide", false),
+                            Triple("Nyalakan semua collision", "CanCollide", true)
+                        ).forEach { (label, prop, on) ->
+                            DropdownMenuItem(text = { Text(label) }, onClick = { vm.setAllParts(prop, on); menu = false })
+                        }
+                    }
+                }
+                TextButton(onClick = { askAsset = true }) { Text("+ ID") }
+                TextButton(onClick = { askImport = true }) { Text("Asset") }
+                TextButton(onClick = { showGui = true }) { Text("GUI") }
                 TextButton(onClick = { target = if (target > closed) closed else max * 0.55f }) {
                     Text(if (target > closed) "Tutup" else "Buka")
                 }
             }
             if (height > closed + 40.dp) PropertiesPanel(vm, Modifier.weight(1f))
         }
+        if (askImport) AssetImportDialog(vm) { askImport = false }
+        if (showGui) GuiPreviewDialog(vm) { showGui = false }
         if (askAsset) AssetDialog(vm) { askAsset = false }
     }
 }

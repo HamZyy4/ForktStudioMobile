@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
             }
 
             ForktStudioTheme {
+                com.forkt.studio.ui.panels.Splash {
                 StudioScreen(
                     vm = viewModel,
                     onOpenFile = {
@@ -129,6 +130,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 )
+                }
             }
         }
     }

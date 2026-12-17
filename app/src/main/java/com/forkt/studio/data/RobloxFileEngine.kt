@@ -1,5 +1,7 @@
 package com.forkt.studio.data
 
+import com.forkt.studio.data.model.RobloxPropertyValue
+import com.forkt.studio.data.model.RobloxInstance
 import com.forkt.studio.data.codec.RobloxBinaryCodec
 import com.forkt.studio.data.codec.RobloxXmlCodec
 import com.forkt.studio.data.model.RobloxFormat
@@ -58,7 +60,45 @@ object RobloxFileEngine {
                 }
             }
         }
-        return project.copy(sourceUriString = sourceUriString, isDirty = false)
+        return withServices(project).copy(sourceUriString = sourceUriString, isDirty = false)
+    }
+
+    private val services = listOf(
+        "Workspace", "Players", "Lighting", "MaterialService", "ReplicatedFirst", "ReplicatedStorage",
+        "ServerScriptService", "ServerStorage", "StarterGui", "StarterPack", "StarterPlayer",
+        "Teams", "SoundService", "TextChatService"
+    )
+    private val playerFolders = listOf("StarterPlayerScripts", "StarterCharacterScripts")
+
+    private fun make(name: String, service: Boolean, children: List<RobloxInstance> = emptyList()) = RobloxInstance(
+        className = name, isService = service,
+        properties = linkedMapOf("Name" to RobloxPropertyValue.StringVal(name)), children = children
+    )
+
+    /** Lengkapi service utama. Isi file model masuk ke Workspace. */
+    private fun withServices(project: RobloxProject): RobloxProject {
+        val model = project.format == RobloxFormat.RBXM || project.format == RobloxFormat.RBXMX
+        val (existing, loose) = project.rootInstances.partition { !model || it.className in services }
+        val all = existing.toMutableList()
+        services.forEach { name ->
+            if (all.none { it.className == name }) {
+                val kids = if (name == "StarterPlayer") playerFolders.map { make(it, false) } else emptyList()
+                all.add(make(name, true, kids))
+            }
+        }
+        val i = all.indexOfFirst { it.className == "Workspace" }
+        all[i] = all[i].copy(children = all[i].children + loose)
+        return project.copy(rootInstances = all)
+    }
+
+    /** Saat ekspor model, buang pembungkus service. */
+    private fun exportable(project: RobloxProject, format: RobloxFormat): RobloxProject {
+        val out = project.copy(format = format)
+        if (format != RobloxFormat.RBXM && format != RobloxFormat.RBXMX) return out
+        return out.copy(rootInstances = out.rootInstances.flatMap { root ->
+            if (!root.isService) listOf(root)
+            else root.children.filterNot { it.className in playerFolders && it.children.isEmpty() }
+        })
     }
 
     fun encodeProject(
@@ -67,9 +107,9 @@ object RobloxFileEngine {
     ): ByteArray {
         val effectiveFormat = if (targetFormat == RobloxFormat.UNKNOWN) RobloxFormat.RBXLX else targetFormat
         return if (effectiveFormat.isBinary) {
-            RobloxBinaryCodec.encode(project.copy(format = effectiveFormat))
+            RobloxBinaryCodec.encode(exportable(project, effectiveFormat))
         } else {
-            RobloxXmlCodec.encode(project.copy(format = effectiveFormat))
+            RobloxXmlCodec.encode(exportable(project, effectiveFormat))
         }
     }
 

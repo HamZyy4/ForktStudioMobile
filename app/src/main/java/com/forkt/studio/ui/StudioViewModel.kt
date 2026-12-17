@@ -217,6 +217,34 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         statusBanner = "Redo applied"
     }
 
+    /** Plugin: ubah satu properti bool di semua part. */
+    fun setAllParts(property: String, value: Boolean) {
+        pushUndoSnapshot()
+        val parts = setOf("Part", "MeshPart", "WedgePart", "SpawnLocation", "Seat", "VehicleSeat", "TrussPart")
+        fun apply(node: RobloxInstance): RobloxInstance {
+            val next = node.copy(children = node.children.map(::apply))
+            return if (node.className in parts) next.withProperty(property, RobloxPropertyValue.BoolVal(value)) else next
+        }
+        project = project.copy(rootInstances = project.rootInstances.map(::apply), isDirty = true)
+        statusBanner = "Plugin: $property = $value"
+    }
+
+    fun importModel(roots: List<RobloxInstance>) {
+        pushUndoSnapshot()
+        val tag = "imp${System.nanoTime()}-"
+        fun retag(n: RobloxInstance): RobloxInstance = n.copy(
+            uid = java.util.UUID.randomUUID().toString(),
+            referent = tag + n.referent,
+            properties = n.properties.mapValues { (_, v) ->
+                if (v is RobloxPropertyValue.RefVal && v.referent != null && v.referent != "null") RobloxPropertyValue.RefVal(tag + v.referent) else v
+            },
+            children = n.children.map(::retag)
+        )
+        val workspace = project.rootInstances.firstOrNull { it.className == "Workspace" }?.uid
+        roots.forEach { project = project.addChild(workspace, retag(it)) }
+        statusBanner = "Model di-import"
+    }
+
     fun addInstance(className: String, parentUid: String?, extra: Map<String, RobloxPropertyValue> = emptyMap()) {
         pushUndoSnapshot()
         val base = RobloxTemplates.createInstance(className)
