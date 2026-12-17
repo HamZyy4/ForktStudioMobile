@@ -134,7 +134,7 @@ fun ScriptEditorPanel(
 
     var editorField by remember(activeScript?.uid) {
         val initial = activeScript?.scriptSource.orEmpty()
-        mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
+        mutableStateOf(TextFieldValue(initial, TextRange(0)))
     }
 
     // Keep editor synced when an external action (e.g. API Docs insert) modifies the script
@@ -386,71 +386,12 @@ fun ScriptEditorPanel(
                 }
             }
 
-            // Code Canvas with Line Numbers + Syntax Highlighting
-            val scrollState = rememberScrollState()
-            val lines = remember(editorField.text) { editorField.text.split('\n').size.coerceAtLeast(1) }
-
-            val big = editorField.text.length > 30_000 || editorField.text.count { it == '\n' } > 800
-            if (big) {
-                // EditText native: hanya menggambar baris yang terlihat dan menggulir sendiri
-                key(activeScript.uid) {
-                    LargeScriptEditor(editorField, vm.scriptFontSizeSp.toFloat(), Modifier.weight(1f).fillMaxWidth()) {
-                        editorField = it
-                        vm.updateScriptSource(activeScript.uid, it.text)
-                    }
+            // Area ketik kode
+            key(activeScript.uid) {
+                LargeScriptEditor(editorField, vm.scriptFontSizeSp.toFloat(), Modifier.weight(1f).fillMaxWidth()) {
+                    editorField = it
+                    vm.updateScriptSource(activeScript.uid, it.text)
                 }
-            } else {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF0C1018))
-                    .border(1.dp, ForktColors.BorderSubtle, RoundedCornerShape(14.dp))
-                    .verticalScroll(scrollState)
-                    .padding(vertical = 10.dp)
-            ) {
-                // Gutter
-                Column(
-                    modifier = Modifier
-                        .width(42.dp)
-                        .padding(end = 8.dp),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Text(
-                        text = remember(lines) { (1..lines).joinToString("\n") },
-                        color = ForktColors.TextMuted,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                        fontSize = vm.scriptFontSizeSp.sp,
-                        lineHeight = (vm.scriptFontSizeSp * 1.42f).sp,
-                        fontFamily = JetBrainsMonoFamily
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .fillMaxHeight()
-                        .background(ForktColors.BorderSubtle)
-                )
-                BasicTextField(
-                    value = editorField,
-                    onValueChange = { updated ->
-                        editorField = updated
-                        vm.updateScriptSource(activeScript.uid, updated.text)
-                    },
-                    textStyle = TextStyle(
-                        color = ForktColors.TextPrimary,
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = vm.scriptFontSizeSp.sp,
-                        lineHeight = (vm.scriptFontSizeSp * 1.42f).sp
-                    ),
-                    cursorBrush = SolidColor(ForktColors.AccentCyan),
-                    visualTransformation = syntaxTransformation,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 10.dp)
-                )
-            }
             }
 
             // Mobile Luau Quick-Symbol Bar
