@@ -223,7 +223,7 @@ fun Splash(content: @Composable () -> Unit) {
 private fun rememberSaveableFlag() = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
 private val changelog = listOf(
-    "Terbaru" to listOf("Layout landscape ala Studio desktop, kamera pan/fokus/WASD, tema gelap gradien", "Area ketik editor baru: nomor baris, sorot baris aktif, auto-indent, Undo/Redo", "Color picker untuk properti warna", "Nama script di Explorer Script terlihat", "Bentuk Head, Ball, Cylinder, Wedge di preview", "SpecialMesh didukung, mesh dimuat otomatis", "Properti bawaan GUI dan lampu"),
+    "Terbaru" to listOf("Kamera dan gizmo Move/Scale/Rotate dengan sentuhan: 1 jari putar, 2 jari geser dan zoom, ketuk dua kali untuk fokus", "Layout landscape ala Studio desktop, kamera pan/fokus/WASD, tema gelap gradien", "Area ketik editor baru: nomor baris, sorot baris aktif, auto-indent, Undo/Redo", "Color picker untuk properti warna", "Nama script di Explorer Script terlihat", "Bentuk Head, Ball, Cylinder, Wedge di preview", "SpecialMesh didukung, mesh dimuat otomatis", "Properti bawaan GUI dan lampu"),
     "Sebelumnya" to listOf("Impor model lewat Asset ID", "Explorer Script dan preview StarterGui", "Service utama selalu ada", "Editor native untuk script besar")
 )
 

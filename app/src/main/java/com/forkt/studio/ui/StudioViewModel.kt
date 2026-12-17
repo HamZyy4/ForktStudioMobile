@@ -245,6 +245,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         statusBanner = "Model di-import"
     }
 
+    fun transformPart(uid: String, cf: RobloxPropertyValue.CFrameVal, size: RobloxPropertyValue.Vector3Val, snapshot: Boolean) {
+        if (snapshot) pushUndoSnapshot()
+        project = project.updateInstance(uid) { it.withProperty("CFrame", cf).withProperty("Size", size) }.copy(isDirty = true)
+    }
+
     fun addInstance(className: String, parentUid: String?, extra: Map<String, RobloxPropertyValue> = emptyMap()) {
         pushUndoSnapshot()
         val base = RobloxTemplates.createInstance(className)

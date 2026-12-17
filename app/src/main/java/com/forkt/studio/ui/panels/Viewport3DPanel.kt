@@ -1,5 +1,6 @@
 package com.forkt.studio.ui.panels
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.*
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
@@ -78,6 +79,10 @@ fun Viewport3DPanel(
     val txA = animateFloatAsState(tx, smooth, label = "tx").value
     val tyA = animateFloatAsState(ty, smooth, label = "ty").value
     val tzA = animateFloatAsState(tz, smooth, label = "tz").value
+    camHold[0] = yawAnim.value; camHold[1] = pitchAnim.value; camHold[2] = zoomAnim.value
+    camHold[3] = txA; camHold[4] = tyA; camHold[5] = tzA
+    var tool by remember { mutableIntStateOf(0) }
+    val camHold = remember { FloatArray(6) }
     var showWireframe by remember { mutableStateOf(false) }
 
     val boxes = remember(vm.project.rootInstances) {
@@ -120,6 +125,7 @@ fun Viewport3DPanel(
 
     // Keep latest projected faces for tap hit-testing
     // Plain holder (not Compose state): written during draw, read only from tap handler.
+    val boxesNow by rememberUpdatedState(boxes)
     val faceHolder = remember { arrayOf<List<ProjectedFace>>(emptyList()) }
     val selected = vm.selectedInstance()
 
@@ -169,11 +175,48 @@ fun Viewport3DPanel(
                 .border(1.dp, ForktColors.BorderSubtle, RoundedCornerShape(16.dp))
                 .pointerInput(Unit) {
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
+                        val first = awaitFirstDown(requireUnconsumed = false)
+                        var axis = -1
+                        var snapped = false
+                        val sb = boxesNow.firstOrNull { it.instance.uid == vm.selectedUid }
+                        if (tool != 0 && sb != null) {
+                            var best = 60f
+                            for (i in 0..2) {
+                                val d = axisDir(sb, i, tool == 2); val len = handleLen(sb)
+                                val e = camProject(sb.cx + d[0] * len, sb.cy + d[1] * len, sb.cz + d[2] * len, camHold, size.width.toFloat(), size.height.toFloat())
+                                val dist = (e - first.position).getDistance()
+                                if (dist < best) { best = dist; axis = i }
+                            }
+                        }
                         do {
                             val ev = awaitPointerEvent()
                             val down = ev.changes.count { it.pressed }
-                            if (down >= 2) {
+                            val gb = if (axis >= 0) boxesNow.firstOrNull { it.instance.uid == vm.selectedUid } else null
+                            if (axis >= 0 && gb != null && down == 1) {
+                                val dl = ev.changes[0].positionChange()
+                                val dir = axisDir(gb, axis, tool == 2)
+                                val w = size.width.toFloat(); val h = size.height.toFloat()
+                                val c0 = camProject(gb.cx, gb.cy, gb.cz, camHold, w, h)
+                                val c1 = camProject(gb.cx + dir[0], gb.cy + dir[1], gb.cz + dir[2], camHold, w, h)
+                                val sx = c1.x - c0.x; val sy = c1.y - c0.y
+                                val l2 = (sx * sx + sy * sy).coerceAtLeast(1f)
+                                var px = gb.cx; var py = gb.cy; var pz = gb.cz
+                                var szx = gb.sx; var szy = gb.sy; var szz = gb.sz
+                                var r = floatArrayOf(gb.r00, gb.r01, gb.r02, gb.r10, gb.r11, gb.r12, gb.r20, gb.r21, gb.r22)
+                                val along = (dl.x * sx + dl.y * sy) / l2
+                                when (tool) {
+                                    1 -> { px += dir[0] * along; py += dir[1] * along; pz += dir[2] * along }
+                                    2 -> { val g = along * 2f
+                                        when (axis) { 0 -> szx = (szx + g).coerceAtLeast(0.2f); 1 -> szy = (szy + g).coerceAtLeast(0.2f); else -> szz = (szz + g).coerceAtLeast(0.2f) } }
+                                    3 -> r = rotated(gb, axis, (dl.x * -sy + dl.y * sx) / kotlin.math.sqrt(l2) * 0.012f)
+                                }
+                                vm.transformPart(
+                                    gb.instance.uid,
+                                    RobloxPropertyValue.CFrameVal(px, py, pz, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]),
+                                    RobloxPropertyValue.Vector3Val(szx, szy, szz), !snapped
+                                )
+                                snapped = true
+                            } else if (down >= 2) {
                                 val pan = ev.calculatePan()
                                 val k = zoom * (minOf(size.width, size.height) / 420f)
                                 tx += (cos(yaw) * pan.x) / k; tz -= (sin(yaw) * pan.x) / k
@@ -189,7 +232,9 @@ fun Viewport3DPanel(
                     }
                 }
                 .pointerInput(boxes) {
-                    detectTapGestures { tap ->
+                    detectTapGestures(onDoubleTap = {
+                        boxesNow.firstOrNull { it.instance.uid == vm.selectedUid }?.let { tx = it.cx; ty = it.cy; tz = it.cz; zoom = 9f }
+                    }) { tap ->
                         val hit = faceHolder[0].asReversed().firstOrNull { face ->
                             pointInPolygon(tap, face.pts)
                         }
@@ -199,27 +244,33 @@ fun Viewport3DPanel(
                     }
                 }
         ) {
-            Row(
-                Modifier.align(Alignment.TopStart).zIndex(1f).padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            Column(
+                Modifier.align(Alignment.CenterStart).zIndex(2f).padding(6.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xCC0D1120)),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                listOf("Atas" to (0f to 1.35f), "Depan" to (0f to 0f), "Samping" to (1.5708f to 0f), "Iso" to (0.65f to 0.45f))
-                    .forEach { (name, angle) ->
-                        AssistChip(onClick = { yaw = angle.first; pitch = angle.second }, label = { Text(name, fontSize = 11.sp) })
-                    }
-            }
-            Row(Modifier.align(Alignment.BottomStart).zIndex(1f).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                fun move(r: Float, f: Float, u: Float = 0f) {
-                    tx += -cos(yaw) * r + sin(yaw) * f; tz += sin(yaw) * r + cos(yaw) * f; ty += u
+                listOf("↖" to 0, "✥" to 1, "⤢" to 2, "⟳" to 3).forEach { (glyph, id) ->
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (tool == id) Color(0xFF2563EB) else Color.Transparent)
+                            .clickable { tool = id },
+                        contentAlignment = Alignment.Center
+                    ) { Text(glyph, color = Color.White, fontSize = 20.sp) }
                 }
-                AssistChip(onClick = {
-                    boxes.firstOrNull { it.instance.uid == vm.selectedUid }?.let { tx = it.cx; ty = it.cy; tz = it.cz; zoom = 9f }
-                }, label = { Text("Fokus", fontSize = 11.sp) })
-                listOf("A" to (-2f to 0f), "W" to (0f to 2f), "S" to (0f to -2f), "D" to (2f to 0f))
-                    .forEach { (n, d) -> AssistChip(onClick = { move(d.first, d.second) }, label = { Text(n, fontSize = 11.sp) }) }
-                AssistChip(onClick = { move(0f, 0f, 2f) }, label = { Text("E", fontSize = 11.sp) })
-                AssistChip(onClick = { move(0f, 0f, -2f) }, label = { Text("Q", fontSize = 11.sp) })
-                AssistChip(onClick = { tx = 0f; ty = 0f; tz = 0f; zoom = 6.5f }, label = { Text("Reset", fontSize = 11.sp) })
+            }
+            val selBox = boxes.firstOrNull { it.instance.uid == vm.selectedUid }
+            if (tool != 0 && selBox != null) Canvas(Modifier.fillMaxSize().zIndex(1f)) {
+                val c0 = camProject(selBox.cx, selBox.cy, selBox.cz, camHold, size.width, size.height)
+                for (i in 0..2) {
+                    val d = axisDir(selBox, i, tool == 2); val len = handleLen(selBox)
+                    val e = camProject(selBox.cx + d[0] * len, selBox.cy + d[1] * len, selBox.cz + d[2] * len, camHold, size.width, size.height)
+                    val col = listOf(Color(0xFFEF4444), Color(0xFF22C55E), Color(0xFF3B82F6))[i]
+                    drawLine(col, c0, e, 5f)
+                    when (tool) {
+                        2 -> drawRect(col, e - Offset(14f, 14f), androidx.compose.ui.geometry.Size(28f, 28f))
+                        3 -> drawCircle(col, 18f, e, style = Stroke(5f))
+                        else -> drawCircle(col, 16f, e)
+                    }
+                }
             }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
@@ -492,4 +543,33 @@ private fun pointInPolygon(p: Offset, poly: List<Offset>): Boolean {
         j = i
     }
     return inside
+}
+
+private fun camProject(wx: Float, wy: Float, wz: Float, c: FloatArray, w: Float, h: Float): Offset {
+    val px = wx - c[3]; val py = wy - c[4]; val pz = wz - c[5]
+    val x1 = px * cos(c[0]) - pz * sin(c[0]); val z1 = px * sin(c[0]) + pz * cos(c[0])
+    val y2 = py * cos(c[1]) + z1 * sin(c[1]); val z2 = z1 * cos(c[1]) - py * sin(c[1])
+    val persp = 140f / (140f + z2).coerceAtLeast(18f)
+    val scale = c[2] * (minOf(w, h) / 420f)
+    return Offset(w / 2f - x1 * scale * persp, h / 2f - y2 * scale * persp)
+}
+
+private fun axisDir(b: ViewportBox, i: Int, local: Boolean): FloatArray = when {
+    !local -> FloatArray(3).also { it[i] = 1f }
+    i == 0 -> floatArrayOf(b.r00, b.r10, b.r20)
+    i == 1 -> floatArrayOf(b.r01, b.r11, b.r21)
+    else -> floatArrayOf(b.r02, b.r12, b.r22)
+}
+
+private fun handleLen(b: ViewportBox) = maxOf(b.sx, b.sy, b.sz) / 2f + 2f
+
+private fun rotated(b: ViewportBox, axis: Int, a: Float): FloatArray {
+    val r = floatArrayOf(b.r00, b.r01, b.r02, b.r10, b.r11, b.r12, b.r20, b.r21, b.r22)
+    val c = cos(a); val s = sin(a)
+    val m = when (axis) {
+        0 -> floatArrayOf(1f, 0f, 0f, 0f, c, -s, 0f, s, c)
+        1 -> floatArrayOf(c, 0f, s, 0f, 1f, 0f, -s, 0f, c)
+        else -> floatArrayOf(c, -s, 0f, s, c, 0f, 0f, 0f, 1f)
+    }
+    return FloatArray(9) { k -> val i = k / 3; val j = k % 3; m[i * 3] * r[j] + m[i * 3 + 1] * r[3 + j] + m[i * 3 + 2] * r[6 + j] }
 }
