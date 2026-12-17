@@ -223,7 +223,7 @@ fun Splash(content: @Composable () -> Unit) {
 private fun rememberSaveableFlag() = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
 private val changelog = listOf(
-    "Terbaru" to listOf("Enum (Material, Font, Surface, dll) jadi dropdown bernama, Explorer dengan garis kedalaman, viewport membuang objek di luar layar", "Properti dikelompokkan seperti Studio, tombol + untuk properti yang belum ada", "Kamera dan gizmo Move/Scale/Rotate dengan sentuhan: 1 jari putar, 2 jari geser dan zoom, ketuk dua kali untuk fokus", "Layout landscape ala Studio desktop, kamera pan/fokus/WASD, tema gelap gradien", "Area ketik editor baru: nomor baris, sorot baris aktif, auto-indent, Undo/Redo", "Color picker untuk properti warna", "Nama script di Explorer Script terlihat", "Bentuk Head, Ball, Cylinder, Wedge di preview", "SpecialMesh didukung, mesh dimuat otomatis", "Properti bawaan GUI dan lampu"),
+    "Terbaru" to listOf("Tab pindah ke bar atas (tanpa rail samping), area kerja lebih lebar", "Enum (Material, Font, Surface, dll) jadi dropdown bernama, Explorer dengan garis kedalaman, viewport membuang objek di luar layar", "Properti dikelompokkan seperti Studio, tombol + untuk properti yang belum ada", "Kamera dan gizmo Move/Scale/Rotate dengan sentuhan: 1 jari putar, 2 jari geser dan zoom, ketuk dua kali untuk fokus", "Layout landscape ala Studio desktop, kamera pan/fokus/WASD, tema gelap gradien", "Area ketik editor baru: nomor baris, sorot baris aktif, auto-indent, Undo/Redo", "Color picker untuk properti warna", "Nama script di Explorer Script terlihat", "Bentuk Head, Ball, Cylinder, Wedge di preview", "SpecialMesh didukung, mesh dimuat otomatis", "Properti bawaan GUI dan lampu"),
     "Sebelumnya" to listOf("Impor model lewat Asset ID", "Explorer Script dan preview StarterGui", "Service utama selalu ada", "Editor native untuk script besar")
 )
 
@@ -307,4 +307,22 @@ fun DesktopLayout(vm: StudioViewModel) {
     if (askAsset) AssetDialog(vm) { askAsset = false }
     if (askImport) AssetImportDialog(vm) { askImport = false }
     if (showGui) GuiPreviewDialog(vm) { showGui = false }
+}
+
+/** Tab di bar atas, menggantikan NavigationRail agar area kerja lebih lega. */
+@Composable
+fun TabPills(vm: StudioViewModel) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        com.forkt.studio.ui.StudioTab.entries.forEach { tab ->
+            val on = vm.activeTab == tab
+            Text(
+                tab.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                color = if (on) Color.White else Color(0xFF94A3B8),
+                modifier = Modifier.clip(RoundedCornerShape(50))
+                    .background(if (on) androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF2563EB), Color(0xFF7C3AED))) else androidx.compose.ui.graphics.SolidColor(Color.Transparent))
+                    .clickable { vm.activeTab = tab }
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
+            )
+        }
+    }
 }

@@ -58,6 +58,7 @@ fun StudioScreen(
                     TopAppBar(
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = ForktColors.BgPanel),
                         title = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
@@ -88,6 +89,9 @@ fun StudioScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                        
+                                if (isWide) com.forkt.studio.ui.panels.TabPills(vm)
                             }
                         },
                         actions = {
@@ -262,24 +266,7 @@ fun StudioScreen(
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                if (isWide) {
-                    NavigationRail(containerColor = ForktColors.BgPanel) {
-                        Spacer(Modifier.height(8.dp))
-                        StudioTab.entries.forEach { tab ->
-                            NavigationRailItem(
-                                selected = vm.activeTab == tab,
-                                onClick = { vm.activeTab = tab },
-                                icon = { Icon(iconForTab(tab), contentDescription = tab.label) },
-                                label = { Text(tab.label, fontSize = 10.sp) },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = ForktColors.AccentCyan,
-                                    selectedTextColor = ForktColors.AccentCyan,
-                                    indicatorColor = ForktColors.AccentBlue.copy(alpha = 0.22f)
-                                )
-                            )
-                        }
-                    }
-                }
+                
 
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     if (isWide && vm.activeTab in setOf(StudioTab.EXPLORER, StudioTab.VIEWPORT, StudioTab.PROPERTIES)) DesktopLayout(vm)
