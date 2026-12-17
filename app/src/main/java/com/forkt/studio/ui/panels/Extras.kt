@@ -124,7 +124,7 @@ fun ScriptWorkspace(vm: StudioViewModel) {
                     item { Text("📁 $path", Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp), color = ForktColors.AccentCyan, fontSize = 12.sp) }
                     items(list, key = { it.second.uid }) { (_, s) ->
                         Text("📄 ${s.name}  ·  ${s.className}", color = Color.White,
-                            Modifier.fillMaxWidth().clickable { vm.openScriptInEditor(s); browse = false }.padding(32.dp, 10.dp))
+                            modifier = Modifier.fillMaxWidth().clickable { vm.openScriptInEditor(s); browse = false }.padding(32.dp, 10.dp))
                     }
                 }
             }
