@@ -1,5 +1,8 @@
 package com.forkt.studio.ui.panels
 
+import androidx.compose.foundation.gestures.*
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.zIndex
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -69,6 +72,12 @@ fun Viewport3DPanel(
     val yawAnim = animateFloatAsState(yaw, smooth, label = "yaw")
     val pitchAnim = animateFloatAsState(pitch, smooth, label = "pitch")
     val zoomAnim = animateFloatAsState(zoom, smooth, label = "zoom")
+    var tx by remember { mutableFloatStateOf(0f) }
+    var ty by remember { mutableFloatStateOf(0f) }
+    var tz by remember { mutableFloatStateOf(0f) }
+    val txA = animateFloatAsState(tx, smooth, label = "tx").value
+    val tyA = animateFloatAsState(ty, smooth, label = "ty").value
+    val tzA = animateFloatAsState(tz, smooth, label = "tz").value
     var showWireframe by remember { mutableStateOf(false) }
 
     val boxes = remember(vm.project.rootInstances) {
@@ -159,10 +168,24 @@ fun Viewport3DPanel(
                 .background(Color(0xFF0D131F))
                 .border(1.dp, ForktColors.BorderSubtle, RoundedCornerShape(16.dp))
                 .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, gestureZoom, _ ->
-                        yaw -= pan.x * 0.008f
-                        pitch = (pitch + pan.y * 0.008f).coerceIn(-1.35f, 1.35f)
-                        zoom = (zoom * gestureZoom).coerceIn(1f, 30f)
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val ev = awaitPointerEvent()
+                            val down = ev.changes.count { it.pressed }
+                            if (down >= 2) {
+                                val pan = ev.calculatePan()
+                                val k = zoom * (minOf(size.width, size.height) / 420f)
+                                tx += (cos(yaw) * pan.x) / k; tz -= (sin(yaw) * pan.x) / k
+                                ty += pan.y / k
+                                zoom = (zoom * ev.calculateZoom()).coerceIn(1f, 30f)
+                            } else if (down == 1) {
+                                val d = ev.changes[0].positionChange()
+                                yaw -= d.x * 0.008f
+                                pitch = (pitch + d.y * 0.008f).coerceIn(-1.35f, 1.35f)
+                            }
+                            ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                        } while (ev.changes.any { it.pressed })
                     }
                 }
                 .pointerInput(boxes) {
@@ -185,6 +208,19 @@ fun Viewport3DPanel(
                         AssistChip(onClick = { yaw = angle.first; pitch = angle.second }, label = { Text(name, fontSize = 11.sp) })
                     }
             }
+            Row(Modifier.align(Alignment.BottomStart).zIndex(1f).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                fun move(r: Float, f: Float, u: Float = 0f) {
+                    tx += -cos(yaw) * r + sin(yaw) * f; tz += sin(yaw) * r + cos(yaw) * f; ty += u
+                }
+                AssistChip(onClick = {
+                    boxes.firstOrNull { it.instance.uid == vm.selectedUid }?.let { tx = it.cx; ty = it.cy; tz = it.cz; zoom = 9f }
+                }, label = { Text("Fokus", fontSize = 11.sp) })
+                listOf("A" to (-2f to 0f), "W" to (0f to 2f), "S" to (0f to -2f), "D" to (2f to 0f))
+                    .forEach { (n, d) -> AssistChip(onClick = { move(d.first, d.second) }, label = { Text(n, fontSize = 11.sp) }) }
+                AssistChip(onClick = { move(0f, 0f, 2f) }, label = { Text("E", fontSize = 11.sp) })
+                AssistChip(onClick = { move(0f, 0f, -2f) }, label = { Text("Q", fontSize = 11.sp) })
+                AssistChip(onClick = { tx = 0f; ty = 0f; tz = 0f; zoom = 6.5f }, label = { Text("Reset", fontSize = 11.sp) })
+            }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
@@ -195,7 +231,8 @@ fun Viewport3DPanel(
                 val cosY = cos(yawAnim.value); val sinY = sin(yawAnim.value)
                 val cosP = cos(pitchAnim.value); val sinP = sin(pitchAnim.value)
 
-                fun projectPoint(px: Float, py: Float, pz: Float): Triple<Float, Float, Float> {
+                fun projectPoint(wx: Float, wy: Float, wz: Float): Triple<Float, Float, Float> {
+                    val px = wx - txA; val py = wy - tyA; val pz = wz - tzA
                     // Rotate around Y (yaw)
                     val x1 = px * cosY - pz * sinY
                     val z1 = px * sinY + pz * cosY

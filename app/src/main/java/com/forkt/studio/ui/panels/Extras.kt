@@ -1,5 +1,7 @@
 package com.forkt.studio.ui.panels
 
+import androidx.compose.foundation.horizontalScroll
+import com.forkt.studio.data.AssetRepo
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -182,21 +184,37 @@ private fun GuiNode(n: RobloxInstance, pw: Float, ph: Float, k: Float) {
 fun Splash(content: @Composable () -> Unit) {
     var done by rememberSaveableFlag()
     val progress = remember { Animatable(0f) }
+    val pulse = rememberInfiniteTransition(label = "pulse").animateFloat(
+        0.92f, 1.06f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "p"
+    )
     LaunchedEffect(Unit) {
-        if (!done) progress.animateTo(1f, tween(1400, easing = FastOutSlowInEasing))
+        if (!done) progress.animateTo(1f, tween(2000, easing = FastOutSlowInEasing))
         done = true
     }
     content()
-    androidx.compose.animation.AnimatedVisibility(!done, exit = androidx.compose.animation.fadeOut(tween(350))) {
-        Column(Modifier.fillMaxSize().background(Color(0xFF0B1020)), Arrangement.Center, Alignment.CenterHorizontally) {
-            androidx.compose.foundation.Image(
-                androidx.compose.ui.res.painterResource(com.forkt.studio.R.drawable.ic_logo), null,
-                Modifier.size(128.dp).scale(0.7f + 0.3f * progress.value).clip(RoundedCornerShape(32.dp))
-            )
-            Spacer(Modifier.height(20.dp))
-            Text("FORKT STUDIO", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
-            Spacer(Modifier.height(24.dp))
-            LinearProgressIndicator(progress = progress.value, Modifier.width(180.dp).clip(CircleShape))
+    androidx.compose.animation.AnimatedVisibility(!done, exit = androidx.compose.animation.fadeOut(tween(400))) {
+        Box(
+            Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF0B1022), Color(0xFF070912), Color(0xFF1A0F33)))),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(Modifier.size(260.dp).scale(pulse.value).background(
+                androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0x552563EB), Color.Transparent)), CircleShape))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(com.forkt.studio.R.drawable.ic_logo), null,
+                    Modifier.size(104.dp).scale(pulse.value).clip(RoundedCornerShape(28.dp))
+                )
+                Spacer(Modifier.height(22.dp))
+                Text("FORKT STUDIO", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 6.sp)
+                Text("Roblox editor for mobile", color = Color(0xFF94A3B8), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                Spacer(Modifier.height(28.dp))
+                LinearProgressIndicator(progress = progress.value, Modifier.width(220.dp).height(4.dp).clip(CircleShape),
+                    color = Color(0xFF60A5FA), trackColor = Color(0xFF1E293B))
+                Text(
+                    when { progress.value < 0.35f -> "Memuat engine..."; progress.value < 0.7f -> "Menyiapkan viewport 3D..."; else -> "Hampir siap..." },
+                    color = Color(0xFF64748B), fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp)
+                )
+            }
         }
     }
 }
@@ -205,7 +223,7 @@ fun Splash(content: @Composable () -> Unit) {
 private fun rememberSaveableFlag() = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
 private val changelog = listOf(
-    "Terbaru" to listOf("Area ketik editor baru: nomor baris, sorot baris aktif, auto-indent, Undo/Redo", "Color picker untuk properti warna", "Nama script di Explorer Script terlihat", "Bentuk Head, Ball, Cylinder, Wedge di preview", "SpecialMesh didukung, mesh dimuat otomatis", "Properti bawaan GUI dan lampu"),
+    "Terbaru" to listOf("Layout landscape ala Studio desktop, kamera pan/fokus/WASD, tema gelap gradien", "Area ketik editor baru: nomor baris, sorot baris aktif, auto-indent, Undo/Redo", "Color picker untuk properti warna", "Nama script di Explorer Script terlihat", "Bentuk Head, Ball, Cylinder, Wedge di preview", "SpecialMesh didukung, mesh dimuat otomatis", "Properti bawaan GUI dan lampu"),
     "Sebelumnya" to listOf("Impor model lewat Asset ID", "Explorer Script dan preview StarterGui", "Service utama selalu ada", "Editor native untuk script besar")
 )
 
@@ -252,4 +270,41 @@ fun CreditsDialog(onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss, Modifier.align(Alignment.End).padding(8.dp)) { Text("Tutup") }
         }
     }
+}
+
+/** Layout ala Roblox Studio desktop: Explorer | Viewport | Properties. */
+@Composable
+fun DesktopLayout(vm: StudioViewModel) {
+    var askAsset by remember { mutableStateOf(false) }
+    var askImport by remember { mutableStateOf(false) }
+    var showGui by remember { mutableStateOf(false) }
+    var plugin by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxSize()) {
+        Box(Modifier.width(250.dp).fillMaxHeight().background(ForktColors.BgPanel)) { ExplorerPanel(vm) }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(ForktColors.BorderSubtle))
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Row(Modifier.fillMaxWidth().background(ForktColors.BgPanel).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+                Box {
+                    TextButton(onClick = { plugin = true }) { Text("Plugin") }
+                    DropdownMenu(plugin, onDismissRequest = { plugin = false }) {
+                        listOf("Anchor semua" to ("Anchored" to true), "Unanchor semua" to ("Anchored" to false),
+                            "Matikan collision" to ("CanCollide" to false), "Nyalakan collision" to ("CanCollide" to true))
+                            .forEach { (label, p) -> DropdownMenuItem(text = { Text(label) }, onClick = { vm.setAllParts(p.first, p.second); plugin = false }) }
+                    }
+                }
+                TextButton(onClick = { askAsset = true }) { Text("+ ID") }
+                TextButton(onClick = { askImport = true }) { Text("Asset") }
+                TextButton(onClick = { showGui = true }) { Text("GUI") }
+            }
+            LaunchedEffect(vm.project.rootInstances) {
+                if (AssetRepo.apiKey.isNotEmpty()) loadSceneMeshes(vm, AssetRepo.apiKey)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) { Viewport3DPanel(vm) }
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(ForktColors.BorderSubtle))
+        Box(Modifier.width(290.dp).fillMaxHeight().background(ForktColors.BgPanel)) { PropertiesPanel(vm) }
+    }
+    if (askAsset) AssetDialog(vm) { askAsset = false }
+    if (askImport) AssetImportDialog(vm) { askImport = false }
+    if (showGui) GuiPreviewDialog(vm) { showGui = false }
 }

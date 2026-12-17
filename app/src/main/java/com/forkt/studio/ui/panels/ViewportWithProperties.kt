@@ -90,7 +90,7 @@ fun ViewportWithProperties(vm: StudioViewModel) {
 }
 
 @Composable
-private fun AssetDialog(vm: StudioViewModel, onClose: () -> Unit) {
+fun AssetDialog(vm: StudioViewModel, onClose: () -> Unit) {
     var id by remember { mutableStateOf("") }
     val kinds = listOf("Decal" to "Texture", "Sound" to "SoundId", "MeshPart" to "MeshId")
     fun add(className: String, prop: String) {

@@ -1,5 +1,7 @@
 package com.forkt.studio.ui
 
+import com.forkt.studio.ui.panels.DesktopLayout
+import androidx.compose.ui.graphics.Color
 import com.forkt.studio.ui.panels.ScriptWorkspace
 import com.forkt.studio.ui.panels.CreditsDialog
 import com.forkt.studio.ui.panels.ViewportWithProperties
@@ -46,12 +48,12 @@ fun StudioScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(ForktColors.BgVoid)
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF0B1022), Color(0xFF070912), Color(0xFF130B26))))
     ) {
-        val isWide = maxWidth >= 720.dp
+        val isWide = maxWidth >= 600.dp
 
         Scaffold(
-            containerColor = ForktColors.BgVoid,
+            containerColor = Color.Transparent,
             topBar = {
                 Column {
                     TopAppBar(
@@ -281,7 +283,8 @@ fun StudioScreen(
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    when (vm.activeTab) {
+                    if (isWide && vm.activeTab in setOf(StudioTab.EXPLORER, StudioTab.VIEWPORT, StudioTab.PROPERTIES)) DesktopLayout(vm)
+                    else when (vm.activeTab) {
                         StudioTab.EXPLORER -> ExplorerPanel(vm)
                         StudioTab.VIEWPORT -> ViewportWithProperties(vm)
                         StudioTab.SCRIPT -> ScriptWorkspace(vm)

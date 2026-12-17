@@ -1,0 +1,283 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index caf1de4..ab5140f 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -4,6 +4,7 @@
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+ 
+     <application
++        android:icon="@drawable/ic_logo"
+         android:allowBackup="false"
+         android:label="@string/app_name"
+         android:theme="@android:style/Theme.Material.NoActionBar"
+diff --git a/app/src/main/java/com/forkt/studio/data/model/RobloxTemplates.kt b/app/src/main/java/com/forkt/studio/data/model/RobloxTemplates.kt
+index 53e6437..690f28b 100644
+--- a/app/src/main/java/com/forkt/studio/data/model/RobloxTemplates.kt
++++ b/app/src/main/java/com/forkt/studio/data/model/RobloxTemplates.kt
+@@ -8,7 +8,53 @@ data class RobloxClassSpec(
+ )
+ 
+ object RobloxTemplates {
+-    val creatableClasses: List<RobloxClassSpec> = listOf(
++    val creatableClasses: List<RobloxClassSpec> get() = (baseClasses + extraClasses).distinctBy { it.className }
++
++    private val extraClasses = listOf(
++        plain("Decal", "Visual"),
++        plain("Texture", "Visual"),
++        plain("SurfaceAppearance", "Visual"),
++        plain("ParticleEmitter", "Visual"),
++        plain("Beam", "Visual"),
++        plain("Trail", "Visual"),
++        plain("Highlight", "Visual"),
++        plain("PointLight", "Lighting"),
++        plain("SpotLight", "Lighting"),
++        plain("SurfaceLight", "Lighting"),
++        plain("Sky", "Lighting"),
++        plain("Atmosphere", "Lighting"),
++        plain("Sound", "Audio"),
++        plain("SoundGroup", "Audio"),
++        plain("ScreenGui", "GUI"),
++        plain("Frame", "GUI"),
++        plain("TextLabel", "GUI"),
++        plain("TextButton", "GUI"),
++        plain("TextBox", "GUI"),
++        plain("ImageLabel", "GUI"),
++        plain("ImageButton", "GUI"),
++        plain("ScrollingFrame", "GUI"),
++        plain("UICorner", "GUI"),
++        plain("UIListLayout", "GUI"),
++        plain("UIStroke", "GUI"),
++        plain("RemoteEvent", "Gameplay"),
++        plain("RemoteFunction", "Gameplay"),
++        plain("BindableEvent", "Gameplay"),
++        plain("Attachment", "Gameplay"),
++        plain("ProximityPrompt", "Gameplay"),
++        plain("ClickDetector", "Gameplay"),
++        plain("Tool", "Gameplay"),
++        plain("StringValue", "Values"),
++        plain("IntValue", "Values"),
++        plain("NumberValue", "Values"),
++        plain("BoolValue", "Values"),
++        plain("ObjectValue", "Values"),
++    )
++
++    private fun plain(name: String, group: String) = RobloxClassSpec(name, group, name) {
++        linkedMapOf("Name" to RobloxPropertyValue.StringVal(name))
++    }
++
++    private val baseClasses: List<RobloxClassSpec> = listOf(
+         RobloxClassSpec("Part", "3D Objects", "Standard 3D brick block") {
+             linkedMapOf(
+                 "Name" to RobloxPropertyValue.StringVal("Part"),
+diff --git a/app/src/main/java/com/forkt/studio/ui/StudioScreen.kt b/app/src/main/java/com/forkt/studio/ui/StudioScreen.kt
+index ee28f11..37b1756 100644
+--- a/app/src/main/java/com/forkt/studio/ui/StudioScreen.kt
++++ b/app/src/main/java/com/forkt/studio/ui/StudioScreen.kt
+@@ -1,5 +1,6 @@
+ package com.forkt.studio.ui
+ 
++import com.forkt.studio.ui.panels.ViewportWithProperties
+ import androidx.compose.foundation.Image
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+@@ -280,7 +281,7 @@ fun StudioScreen(
+                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                     when (vm.activeTab) {
+                         StudioTab.EXPLORER -> ExplorerPanel(vm)
+-                        StudioTab.VIEWPORT -> Viewport3DPanel(vm)
++                        StudioTab.VIEWPORT -> ViewportWithProperties(vm)
+                         StudioTab.SCRIPT -> ScriptEditorPanel(vm)
+                         StudioTab.PROPERTIES -> PropertiesPanel(vm)
+                         StudioTab.CLOUD -> CloudAndDocsPanel(vm)
+diff --git a/app/src/main/java/com/forkt/studio/ui/StudioViewModel.kt b/app/src/main/java/com/forkt/studio/ui/StudioViewModel.kt
+index c6bae15..4074c8a 100644
+--- a/app/src/main/java/com/forkt/studio/ui/StudioViewModel.kt
++++ b/app/src/main/java/com/forkt/studio/ui/StudioViewModel.kt
+@@ -217,9 +217,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application)
+         statusBanner = "Redo applied"
+     }
+ 
+-    fun addInstance(className: String, parentUid: String?) {
++    fun addInstance(className: String, parentUid: String?, extra: Map<String, RobloxPropertyValue> = emptyMap()) {
+         pushUndoSnapshot()
+-        val created = RobloxTemplates.createInstance(className)
++        val base = RobloxTemplates.createInstance(className)
++        val created = base.copy(properties = LinkedHashMap(base.properties).apply { putAll(extra) })
+         project = project.addChild(parentUid, created)
+         if (parentUid != null) {
+             expandedUids = expandedUids + parentUid
+diff --git a/app/src/main/java/com/forkt/studio/ui/panels/Viewport3DPanel.kt b/app/src/main/java/com/forkt/studio/ui/panels/Viewport3DPanel.kt
+index 3a64e6b..fe39a5f 100644
+--- a/app/src/main/java/com/forkt/studio/ui/panels/Viewport3DPanel.kt
++++ b/app/src/main/java/com/forkt/studio/ui/panels/Viewport3DPanel.kt
+@@ -1,5 +1,7 @@
+ package com.forkt.studio.ui.panels
+ 
++import androidx.compose.animation.core.*
++import androidx.compose.foundation.gestures.detectTransformGestures
+ import androidx.compose.foundation.Canvas
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+@@ -62,6 +64,10 @@ fun Viewport3DPanel(
+     var yaw by remember { mutableFloatStateOf(0.65f) }
+     var pitch by remember { mutableFloatStateOf(0.45f) }
+     var zoom by remember { mutableFloatStateOf(6.5f) }
++    val smooth = spring<Float>(stiffness = Spring.StiffnessMediumLow)
++    val yawAnim = animateFloatAsState(yaw, smooth, label = "yaw")
++    val pitchAnim = animateFloatAsState(pitch, smooth, label = "pitch")
++    val zoomAnim = animateFloatAsState(zoom, smooth, label = "zoom")
+     var showWireframe by remember { mutableStateOf(false) }
+ 
+     val boxes = remember(vm.project.rootInstances) {
+@@ -152,10 +158,10 @@ fun Viewport3DPanel(
+                 .background(Color(0xFF0D131F))
+                 .border(1.dp, ForktColors.BorderSubtle, RoundedCornerShape(16.dp))
+                 .pointerInput(Unit) {
+-                    detectDragGestures { change, dragAmount ->
+-                        change.consume()
+-                        yaw += dragAmount.x * 0.008f
+-                        pitch = (pitch + dragAmount.y * 0.008f).coerceIn(-1.35f, 1.35f)
++                    detectTransformGestures { _, pan, gestureZoom, _ ->
++                        yaw -= pan.x * 0.008f
++                        pitch = (pitch + pan.y * 0.008f).coerceIn(-1.35f, 1.35f)
++                        zoom = (zoom * gestureZoom).coerceIn(1f, 30f)
+                     }
+                 }
+                 .pointerInput(boxes) {
+@@ -174,23 +180,23 @@ fun Viewport3DPanel(
+                 val h = size.height
+                 val cxScreen = w / 2f
+                 val cyScreen = h / 2f
+-                val scale = zoom * (minOf(w, h) / 420f)
++                val scale = zoomAnim.value * (minOf(w, h) / 420f)
+ 
+-                val cosY = cos(yaw); val sinY = sin(yaw)
+-                val cosP = cos(pitch); val sinP = sin(pitch)
++                val cosY = cos(yawAnim.value); val sinY = sin(yawAnim.value)
++                val cosP = cos(pitchAnim.value); val sinP = sin(pitchAnim.value)
+ 
+                 fun projectPoint(px: Float, py: Float, pz: Float): Triple<Float, Float, Float> {
+                     // Rotate around Y (yaw)
+                     val x1 = px * cosY - pz * sinY
+                     val z1 = px * sinY + pz * cosY
+                     // Rotate around X (pitch)
+-                    val y2 = py * cosP - z1 * sinP
+-                    val z2 = py * sinP + z1 * cosP
++                    val y2 = py * cosP + z1 * sinP
++                    val z2 = z1 * cosP - py * sinP
+                     // Perspective factor
+                     val camDist = 140f
+                     val persp = camDist / (camDist + z2).coerceAtLeast(18f)
+                     return Triple(
+-                        cxScreen + x1 * scale * persp,
++                        cxScreen - x1 * scale * persp,
+                         cyScreen - y2 * scale * persp,
+                         z2
+                     )
+diff --git a/app/src/main/java/com/forkt/studio/ui/panels/ViewportWithProperties.kt b/app/src/main/java/com/forkt/studio/ui/panels/ViewportWithProperties.kt
+new file mode 100644
+index 0000000..e341f28
+--- /dev/null
++++ b/app/src/main/java/com/forkt/studio/ui/panels/ViewportWithProperties.kt
+@@ -0,0 +1,88 @@
++package com.forkt.studio.ui.panels
++
++import androidx.compose.animation.core.animateDpAsState
++import androidx.compose.foundation.background
++import androidx.compose.foundation.gestures.Orientation
++import androidx.compose.foundation.gestures.draggable
++import androidx.compose.foundation.gestures.rememberDraggableState
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.*
++import androidx.compose.runtime.*
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.unit.dp
++import com.forkt.studio.data.model.RobloxPropertyValue
++import com.forkt.studio.ui.StudioViewModel
++import com.forkt.studio.ui.theme.ForktColors
++
++/** Viewport 3D dengan panel properti yang bisa digeser naik/turun. */
++@Composable
++fun ViewportWithProperties(vm: StudioViewModel) {
++    BoxWithConstraints(Modifier.fillMaxSize()) {
++        val closed = 72.dp
++        val max = maxHeight * 0.75f
++        var target by remember { mutableStateOf(closed) }
++        var dragging by remember { mutableStateOf(false) }
++        val animated by animateDpAsState(target, label = "sheet")
++        val height = (if (dragging) target else animated).coerceIn(closed, max)
++        val density = LocalDensity.current
++        var askAsset by remember { mutableStateOf(false) }
++
++        Viewport3DPanel(vm, Modifier.padding(bottom = closed))
++        Column(
++            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(height)
++                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
++                .background(ForktColors.BgPanel)
++        ) {
++            Row(
++                Modifier.fillMaxWidth().height(closed).draggable(
++                    orientation = Orientation.Vertical,
++                    state = rememberDraggableState { px ->
++                        target = (target - with(density) { px.toDp() }).coerceIn(closed, max)
++                    },
++                    onDragStarted = { dragging = true },
++                    onDragStopped = {
++                        dragging = false
++                        target = if (target > max * 0.75f) max else if (target > max * 0.3f) max * 0.55f else closed
++                    }
++                ).padding(horizontal = 16.dp),
++                verticalAlignment = Alignment.CenterVertically
++            ) {
++                Text("═  " + (vm.selectedInstance()?.name ?: "Properti"), Modifier.weight(1f), maxLines = 1)
++                TextButton(onClick = { askAsset = true }) { Text("+ Asset ID") }
++                TextButton(onClick = { target = if (target > closed) closed else max * 0.55f }) {
++                    Text(if (target > closed) "Tutup" else "Buka")
++                }
++            }
++            if (height > closed + 40.dp) PropertiesPanel(vm, Modifier.weight(1f))
++        }
++        if (askAsset) AssetDialog(vm) { askAsset = false }
++    }
++}
++
++@Composable
++private fun AssetDialog(vm: StudioViewModel, onClose: () -> Unit) {
++    var id by remember { mutableStateOf("") }
++    val kinds = listOf("Decal" to "Texture", "Sound" to "SoundId", "MeshPart" to "MeshId")
++    fun add(className: String, prop: String) {
++        vm.addInstance(className, vm.selectedUid, mapOf(prop to RobloxPropertyValue.ContentIdVal("rbxassetid://$id")))
++        onClose()
++    }
++    AlertDialog(
++        onDismissRequest = onClose,
++        title = { Text("Tambah dari Asset ID") },
++        text = {
++            Column {
++                OutlinedTextField(id, { id = it.filter(Char::isDigit) }, label = { Text("Asset ID") }, singleLine = true)
++                Text("Dimasukkan ke objek yang sedang dipilih.")
++                kinds.forEach { (c, p) ->
++                    TextButton(onClick = { add(c, p) }, enabled = id.isNotEmpty()) { Text("Sebagai $c") }
++                }
++            }
++        },
++        confirmButton = { TextButton(onClick = onClose) { Text("Batal") } }
++    )
++}
+diff --git a/app/src/main/res/drawable/ic_logo.xml b/app/src/main/res/drawable/ic_logo.xml
+new file mode 100644
+index 0000000..5866a6d
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_logo.xml
+@@ -0,0 +1,7 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
++    <path android:fillColor="#0B1020" android:pathData="M0,0h108v108h-108z"/>
++    <path android:fillColor="#60A5FA" android:pathData="M54,22L82,38L54,54L26,38Z"/>
++    <path android:fillColor="#2563EB" android:pathData="M26,38L54,54V86L26,70Z"/>
++    <path android:fillColor="#7C3AED" android:pathData="M82,38L54,54V86L82,70Z"/>
++    <path android:fillColor="#FFFFFF" android:pathData="M34,50L48,58V64L40,60V65L46,68V73L40,70V78L34,74Z"/>
++</vector>

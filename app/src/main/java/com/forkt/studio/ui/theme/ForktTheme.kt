@@ -15,11 +15,11 @@ import androidx.compose.ui.unit.sp
 import com.forkt.studio.R
 
 object ForktColors {
-    val BgVoid = Color(0xFF0A0D14)
-    val BgPanel = Color(0xFF111622)
-    val BgCard = Color(0xFF171E2E)
-    val BgElevated = Color(0xFF1E273B)
-    val BorderSubtle = Color(0xFF27324A)
+    val BgVoid = Color(0xFF070912)
+    val BgPanel = Color(0xFF0D1120)
+    val BgCard = Color(0xFF141A2E)
+    val BgElevated = Color(0xFF1B2340)
+    val BorderSubtle = Color(0xFF242E4D)
 
     val TextPrimary = Color(0xFFF1F5F9)
     val TextSecondary = Color(0xFF94A3B8)
