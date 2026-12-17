@@ -125,6 +125,7 @@ fun Viewport3DPanel(
 
     // Keep latest projected faces for tap hit-testing
     // Plain holder (not Compose state): written during draw, read only from tap handler.
+    val cheapStroke = boxes.size <= 1500
     val boxesNow by rememberUpdatedState(boxes)
     val faceHolder = remember { arrayOf<List<ProjectedFace>>(emptyList()) }
     val selected = vm.selectedInstance()
@@ -395,6 +396,8 @@ fun Viewport3DPanel(
                 faceHolder[0] = faces
 
                 for (face in faces) {
+                    if (face.pts.all { it.x < -40f } || face.pts.all { it.x > w + 40f } ||
+                        face.pts.all { it.y < -40f } || face.pts.all { it.y > h + 40f }) continue
                     val path = Path().apply {
                         moveTo(face.pts[0].x, face.pts[0].y)
                         lineTo(face.pts[1].x, face.pts[1].y)
@@ -405,7 +408,7 @@ fun Viewport3DPanel(
                     if (!showWireframe) {
                         drawPath(path, color = face.fill)
                     }
-                    if (showWireframe || face.isSelected || face.pts[2] != face.pts[3]) drawPath(
+                    if (showWireframe || face.isSelected || (cheapStroke && face.pts[2] != face.pts[3])) drawPath(
                         path = path,
                         color = if (face.isSelected) ForktColors.AccentCyan else Color(0xFF0A0D14).copy(alpha = 0.5f),
                         style = Stroke(width = if (face.isSelected) 2.5f else 1f)

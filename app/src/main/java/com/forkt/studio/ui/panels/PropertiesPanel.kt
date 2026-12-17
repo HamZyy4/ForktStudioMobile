@@ -297,6 +297,9 @@ private fun PropertyEditorCard(
                 }
 
                 is RobloxPropertyValue.EnumVal -> {
+                    val opts = EnumRegistry.options(instance.className, propName)
+                    if (opts != null) EnumDropdown(propName, opts, value.value) { onUpdate(RobloxPropertyValue.EnumVal(it)) }
+                    else {
                     var draft by remember(value.value) { mutableStateOf(value.value.toString()) }
                     OutlinedTextField(
                         value = draft,
@@ -309,6 +312,7 @@ private fun PropertyEditorCard(
                         textStyle = LocalTextStyle.current.copy(fontFamily = JetBrainsMonoFamily, fontSize = 13.sp),
                         modifier = Modifier.fillMaxWidth()
                     )
+                                    }
                 }
 
                 is RobloxPropertyValue.BrickColorVal -> {

@@ -7,7 +7,7 @@ object PropertySchema {
     private val basePart = listOf(
         "Anchored" to V.BoolVal(false), "CanCollide" to V.BoolVal(true), "CanTouch" to V.BoolVal(true),
         "CanQuery" to V.BoolVal(true), "CastShadow" to V.BoolVal(true), "Massless" to V.BoolVal(false),
-        "Locked" to V.BoolVal(false), "Transparency" to V.Float32Val(0f), "Reflectance" to V.Float32Val(0f)
+        "Locked" to V.BoolVal(false), "Material" to V.EnumVal(256), "TopSurface" to V.EnumVal(0), "BottomSurface" to V.EnumVal(0), "Transparency" to V.Float32Val(0f), "Reflectance" to V.Float32Val(0f)
     )
     private val gui = listOf(
         "Visible" to V.BoolVal(true), "ZIndex" to V.Int32Val(1), "LayoutOrder" to V.Int32Val(0), "Rotation" to V.Float32Val(0f),
@@ -17,7 +17,7 @@ object PropertySchema {
     )
     private val text = listOf(
         "Text" to V.StringVal(""), "TextSize" to V.Int32Val(14), "TextWrapped" to V.BoolVal(false),
-        "TextScaled" to V.BoolVal(false), "TextTransparency" to V.Float32Val(0f), "TextColor3" to V.Color3Val(0f, 0f, 0f)
+        "TextScaled" to V.BoolVal(false), "Font" to V.EnumVal(3), "TextXAlignment" to V.EnumVal(2), "TextYAlignment" to V.EnumVal(1), "TextTransparency" to V.Float32Val(0f), "TextColor3" to V.Color3Val(0f, 0f, 0f)
     )
     private val byClass: Map<String, List<Pair<String, V>>> = buildMap {
         for (c in listOf("Part", "MeshPart", "WedgePart", "SpawnLocation", "Seat", "VehicleSeat", "TrussPart")) put(c, basePart)
@@ -25,10 +25,10 @@ object PropertySchema {
         for (c in listOf("TextLabel", "TextButton", "TextBox")) put(c, gui + text)
         put("Humanoid", listOf("Health" to V.Float32Val(100f), "MaxHealth" to V.Float32Val(100f), "WalkSpeed" to V.Float32Val(16f),
             "JumpPower" to V.Float32Val(50f), "JumpHeight" to V.Float32Val(7.2f), "HipHeight" to V.Float32Val(2f),
-            "AutoRotate" to V.BoolVal(true), "DisplayName" to V.StringVal("")))
+            "AutoRotate" to V.BoolVal(true), "RigType" to V.EnumVal(1), "DisplayName" to V.StringVal("")))
         put("Sound", listOf("Volume" to V.Float32Val(0.5f), "Looped" to V.BoolVal(false), "Playing" to V.BoolVal(false),
-            "PlaybackSpeed" to V.Float32Val(1f), "SoundId" to V.ContentIdVal("")))
-        for (c in listOf("Script", "LocalScript")) put(c, listOf("Disabled" to V.BoolVal(false)))
+            "PlaybackSpeed" to V.Float32Val(1f), "RollOffMode" to V.EnumVal(0), "SoundId" to V.ContentIdVal("")))
+        for (c in listOf("Script", "LocalScript")) put(c, listOf("Disabled" to V.BoolVal(false), "RunContext" to V.EnumVal(0)))
         for (c in listOf("PointLight", "SpotLight", "SurfaceLight")) put(c, listOf("Brightness" to V.Float32Val(1f),
             "Range" to V.Float32Val(8f), "Enabled" to V.BoolVal(true), "Shadows" to V.BoolVal(false), "Color" to V.Color3Val(1f, 1f, 1f)))
         put("Decal", listOf("Texture" to V.ContentIdVal(""), "Transparency" to V.Float32Val(0f), "ZIndex" to V.Int32Val(1), "Color3" to V.Color3Val(1f, 1f, 1f)))
@@ -48,8 +48,8 @@ object PropertySchema {
         "Name", "ClassName", "Value", "Text", "Source", "SoundId", "MeshId", "Texture", "Image", "DisplayName", "ActionText", "ObjectText" -> "Data"
         "CFrame", "Position", "Size", "Rotation", "AnchorPoint", "Orientation", "LayoutOrder", "ZIndex" -> "Transform"
         "Color", "Color3", "BackgroundColor3", "TextColor3", "Transparency", "BackgroundTransparency", "TextTransparency",
-        "Reflectance", "Material", "TextSize", "Brightness", "BorderSizePixel", "CastShadow" -> "Appearance"
-        "Anchored", "CanCollide", "CanTouch", "CanQuery", "Massless", "Locked", "Disabled", "Enabled", "Visible", "Active",
+        "Reflectance", "Material", "Font", "TextSize", "Brightness", "BorderSizePixel", "CastShadow" -> "Appearance"
+        "TextXAlignment", "TextYAlignment", "TopSurface", "BottomSurface", "RunContext", "RigType", "Anchored", "CanCollide", "CanTouch", "CanQuery", "Massless", "Locked", "Disabled", "Enabled", "Visible", "Active",
         "Looped", "Playing", "Volume", "Health", "MaxHealth", "WalkSpeed", "JumpPower", "Rate", "Speed" -> "Behavior"
         else -> "Other"
     }

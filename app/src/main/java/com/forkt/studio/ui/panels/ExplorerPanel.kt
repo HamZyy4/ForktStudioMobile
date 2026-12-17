@@ -1,5 +1,7 @@
 package com.forkt.studio.ui.panels
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -247,8 +249,16 @@ private fun ExplorerRowItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .drawBehind {
+                for (g in 1..depth) {
+                    val gx = (8 + (g - 1) * 16 + 12).dp.toPx()
+                    drawLine(Color(0x1FFFFFFF), Offset(gx, 0f), Offset(gx, size.height), 1f)
+                }
+                if (isSelected) drawRect(ForktColors.AccentCyan, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height))
+            }
             .background(
-                if (isSelected) ForktColors.AccentBlue.copy(alpha = 0.16f) else Color.Transparent
+                if (isSelected) androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(ForktColors.AccentBlue.copy(alpha = 0.30f), Color.Transparent))
+                else androidx.compose.ui.graphics.SolidColor(Color.Transparent)
             )
             .clickable { onSelect() }
             .padding(start = (8 + depth * 16).dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
