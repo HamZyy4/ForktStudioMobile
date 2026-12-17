@@ -1,133 +1,385 @@
 package com.forkt.studio.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.forkt.studio.data.RobloxDocument
-import com.forkt.studio.data.RobloxNode
+import com.forkt.studio.data.model.RobloxFormat
+import com.forkt.studio.data.model.RobloxTemplates
+import com.forkt.studio.ui.panels.*
+import com.forkt.studio.ui.theme.ForktColors
+import com.forkt.studio.ui.theme.JetBrainsMonoFamily
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudioScreen(
-    document: RobloxDocument?,
-    status: String,
-    onImport: () -> Unit,
-    onExport: () -> Unit
+    vm: StudioViewModel,
+    onOpenFile: () -> Unit,
+    onSaveQuick: () -> Unit,
+    onSaveAsFormat: (RobloxFormat) -> Unit
 ) {
-    Scaffold(
-        containerColor = Color(0xFF101216),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Forkt Studio", fontWeight = FontWeight.Bold)
-                        Text("Mobile Roblox Editor · 0.1.0", fontSize = 11.sp, color = Color.LightGray)
+    var fileMenuExpanded by remember { mutableStateOf(false) }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ForktColors.BgVoid)
+    ) {
+        val isWide = maxWidth >= 720.dp
+
+        Scaffold(
+            containerColor = ForktColors.BgVoid,
+            topBar = {
+                Column {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = ForktColors.BgPanel),
+                        title = {
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        "Forkt Studio",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 17.sp,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        "MOBILE",
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ForktColors.AccentCyan,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(ForktColors.AccentCyan.copy(alpha = 0.14f))
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                                Text(
+                                    text = buildString {
+                                        append(vm.project.displayName)
+                                        if (vm.project.isDirty) append(" •")
+                                    },
+                                    fontSize = 11.sp,
+                                    color = ForktColors.TextSecondary,
+                                    fontFamily = JetBrainsMonoFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        },
+                        actions = {
+                            IconButton(
+                                onClick = { vm.undo() },
+                                enabled = vm.canUndo
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+                            }
+                            IconButton(
+                                onClick = { vm.redo() },
+                                enabled = vm.canRedo
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
+                            }
+                            Box {
+                                IconButton(onClick = { fileMenuExpanded = true }) {
+                                    Icon(Icons.Default.FolderOpen, contentDescription = "Project File Menu")
+                                }
+                                DropdownMenu(
+                                    expanded = fileMenuExpanded,
+                                    onDismissRequest = { fileMenuExpanded = false },
+                                    containerColor = ForktColors.BgElevated
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Open Roblox File (.rbxm/.rbxl/.rbxmx/.rbxlx)") },
+                                        leadingIcon = { Icon(Icons.Default.FileOpen, null, tint = ForktColors.AccentCyan) },
+                                        onClick = { fileMenuExpanded = false; onOpenFile() }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Save") },
+                                        leadingIcon = { Icon(Icons.Default.Save, null, tint = ForktColors.AccentEmerald) },
+                                        onClick = { fileMenuExpanded = false; onSaveQuick() }
+                                    )
+                                    HorizontalDivider(color = ForktColors.BorderSubtle)
+                                    DropdownMenuItem(
+                                        text = { Text("Export Place Binary (.rbxl)") },
+                                        leadingIcon = { Icon(Icons.Default.SaveAs, null) },
+                                        onClick = { fileMenuExpanded = false; onSaveAsFormat(RobloxFormat.RBXL) }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Export Place XML (.rbxlx)") },
+                                        leadingIcon = { Icon(Icons.Default.SaveAs, null) },
+                                        onClick = { fileMenuExpanded = false; onSaveAsFormat(RobloxFormat.RBXLX) }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Export Model Binary (.rbxm)") },
+                                        leadingIcon = { Icon(Icons.Default.SaveAs, null) },
+                                        onClick = { fileMenuExpanded = false; onSaveAsFormat(RobloxFormat.RBXM) }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Export Model XML (.rbxmx)") },
+                                        leadingIcon = { Icon(Icons.Default.SaveAs, null) },
+                                        onClick = { fileMenuExpanded = false; onSaveAsFormat(RobloxFormat.RBXMX) }
+                                    )
+                                    HorizontalDivider(color = ForktColors.BorderSubtle)
+                                    DropdownMenuItem(
+                                        text = { Text("New Baseplate Place") },
+                                        leadingIcon = { Icon(Icons.Default.AddBox, null) },
+                                        onClick = {
+                                            fileMenuExpanded = false
+                                            vm.loadTemplate(RobloxTemplates.createBaseplatePlace())
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("New Obby Starter Place") },
+                                        leadingIcon = { Icon(Icons.Default.SportsScore, null) },
+                                        onClick = {
+                                            fileMenuExpanded = false
+                                            vm.loadTemplate(RobloxTemplates.createObbyStarterPlace())
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("New Empty Model") },
+                                        leadingIcon = { Icon(Icons.Default.Widgets, null) },
+                                        onClick = {
+                                            fileMenuExpanded = false
+                                            vm.loadTemplate(RobloxTemplates.createEmptyModel())
+                                        }
+                                    )
+                                }
+                            }
+                            // Roblox Account Avatar Pill
+                            Box(
+                                modifier = Modifier
+                                    .padding(end = 4.dp)
+                                    .clip(CircleShape)
+                                    .clickable { vm.activeTab = StudioTab.CLOUD }
+                                    .padding(4.dp)
+                            ) {
+                                val bmp = vm.avatarBitmap
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "Roblox Account",
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .border(1.dp, ForktColors.AccentEmerald, CircleShape)
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Default.Cloud,
+                                        contentDescription = "Roblox Cloud",
+                                        tint = if (vm.robloxSession.isConnected) ForktColors.AccentEmerald else ForktColors.TextSecondary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { vm.showCreditsDialog = true }) {
+                                Icon(Icons.Default.Info, contentDescription = "Credits & About")
+                            }
+                        }
+                    )
+                    // Status Strip + Progress Bar
+                    if (vm.isBusy) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().height(2.dp),
+                            color = ForktColors.AccentCyan,
+                            trackColor = ForktColors.BgPanel
+                        )
                     }
-                },
-                actions = { Icon(Icons.Default.Settings, contentDescription = "Settings", modifier = Modifier.padding(16.dp)) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF171B22))
-            )
-        },
-        bottomBar = {
-            NavigationBar(containerColor = Color(0xFF171B22)) {
-                NavigationBarItem(selected = true, onClick = {}, icon = { Icon(Icons.Default.FileOpen, null) }, label = { Text("Explorer") })
-                NavigationBarItem(selected = false, onClick = {}, icon = { Icon(Icons.Default.Code, null) }, label = { Text("Script") })
-                NavigationBarItem(selected = false, onClick = {}, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Properties") })
-            }
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(vertical = 14.dp)
-        ) {
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onImport, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.FileOpen, null); Spacer(Modifier.width(6.dp)); Text("Import")
-                    }
-                    OutlinedButton(onClick = onExport, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Save, null); Spacer(Modifier.width(6.dp)); Text("Export")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ForktColors.BgPanel.copy(alpha = 0.7f))
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            vm.statusBanner,
+                            fontSize = 11.sp,
+                            color = ForktColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "@sukitovone · @forkt",
+                            fontSize = 10.sp,
+                            color = ForktColors.AccentCyan,
+                            fontFamily = JetBrainsMonoFamily,
+                            modifier = Modifier.clickable { vm.showCreditsDialog = true }
+                        )
                     }
                 }
-            }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1A2029))) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("3D Viewport", fontWeight = FontWeight.SemiBold)
-                        Box(
-                            Modifier.fillMaxWidth().height(190.dp)
-                                .background(Color(0xFF111820), RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("◇", fontSize = 42.sp, color = Color(0xFF9EADC2))
-                                Text("3D renderer integration planned", color = Color.LightGray)
-                                Text("Viewport foundation", fontSize = 11.sp, color = Color.Gray)
-                            }
+            },
+            bottomBar = {
+                if (!isWide) {
+                    NavigationBar(containerColor = ForktColors.BgPanel) {
+                        StudioTab.entries.forEach { tab ->
+                            NavigationBarItem(
+                                selected = vm.activeTab == tab,
+                                onClick = { vm.activeTab = tab },
+                                icon = { Icon(iconForTab(tab), contentDescription = tab.label) },
+                                label = { Text(tab.label, fontSize = 10.sp, maxLines = 1) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = ForktColors.AccentCyan,
+                                    selectedTextColor = ForktColors.AccentCyan,
+                                    indicatorColor = ForktColors.AccentBlue.copy(alpha = 0.22f)
+                                )
+                            )
                         }
                     }
                 }
             }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1A2029))) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Document", fontWeight = FontWeight.SemiBold)
-                        Text(document?.displayName ?: "No file imported", color = Color.White)
-                        Text(document?.kind?.label ?: "Supported: RBXM · RBXL · RBXMX · RBXLX", color = Color.LightGray, fontSize = 12.sp)
-                        Text(status, color = Color(0xFFB8C7E0), fontSize = 12.sp)
+        ) { padding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                if (isWide) {
+                    NavigationRail(containerColor = ForktColors.BgPanel) {
+                        Spacer(Modifier.height(8.dp))
+                        StudioTab.entries.forEach { tab ->
+                            NavigationRailItem(
+                                selected = vm.activeTab == tab,
+                                onClick = { vm.activeTab = tab },
+                                icon = { Icon(iconForTab(tab), contentDescription = tab.label) },
+                                label = { Text(tab.label, fontSize = 10.sp) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = ForktColors.AccentCyan,
+                                    selectedTextColor = ForktColors.AccentCyan,
+                                    indicatorColor = ForktColors.AccentBlue.copy(alpha = 0.22f)
+                                )
+                            )
+                        }
                     }
                 }
-            }
-            item { Text("Explorer", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-            if (document == null || document.hierarchy.isEmpty()) {
-                item {
-                    Text(
-                        if (document == null) "Import a Roblox file to inspect its hierarchy."
-                        else "No readable XML hierarchy. Binary hierarchy decoding is not included yet.",
-                        color = Color.Gray,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
-                }
-            } else {
-                items(document.hierarchy) { node -> TreeNode(node, 0) }
-            }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1A2029))) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text("Properties", fontWeight = FontWeight.SemiBold)
-                        Text("Select an Instance to inspect its properties. Editing will be added in a later milestone.", color = Color.Gray, fontSize = 12.sp)
+
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    when (vm.activeTab) {
+                        StudioTab.EXPLORER -> ExplorerPanel(vm)
+                        StudioTab.VIEWPORT -> Viewport3DPanel(vm)
+                        StudioTab.SCRIPT -> ScriptEditorPanel(vm)
+                        StudioTab.PROPERTIES -> PropertiesPanel(vm)
+                        StudioTab.CLOUD -> CloudAndDocsPanel(vm)
                     }
                 }
             }
         }
+    }
+
+    if (vm.showCreditsDialog) {
+        CreditsAndAboutDialog(
+            vm = vm,
+            onDismiss = { vm.showCreditsDialog = false }
+        )
     }
 }
 
 @Composable
-private fun TreeNode(node: RobloxNode, depth: Int) {
-    Column(Modifier.padding(start = (depth * 14).dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("◇", color = Color(0xFF9FB5D5), modifier = Modifier.padding(end = 8.dp))
-            Text(node.name, color = Color.White, fontSize = 14.sp)
-            Spacer(Modifier.width(8.dp))
-            Text(node.className, color = Color.Gray, fontSize = 11.sp)
+private fun CreditsAndAboutDialog(
+    vm: StudioViewModel,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ForktColors.BgCard,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            Brush.linearGradient(listOf(ForktColors.AccentBlue, ForktColors.AccentCyan))
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.ViewInAr, null, tint = Color.White)
+                }
+                Column {
+                    Text("Forkt Studio Mobile", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Full Roblox Studio Mobile Edition · v1.0.0", fontSize = 11.sp, color = ForktColors.TextSecondary)
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = ForktColors.BgPanel),
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, ForktColors.AccentBlue.copy(alpha = 0.4f))
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("CREDITS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ForktColors.AccentCyan, fontFamily = JetBrainsMonoFamily)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Developer", color = ForktColors.TextSecondary, fontSize = 13.sp)
+                            Text("@sukitovone", fontWeight = FontWeight.Bold, color = Color.White, fontFamily = JetBrainsMonoFamily)
+                        }
+                        HorizontalDivider(color = ForktColors.BorderSubtle)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Pengembang By", color = ForktColors.TextSecondary, fontSize = 13.sp)
+                            Text("@forkt", fontWeight = FontWeight.Bold, color = ForktColors.AccentCyan, fontFamily = JetBrainsMonoFamily)
+                        }
+                    }
+                }
+
+                Text(
+                    "Capabilities:\n" +
+                        "• Lossless Binary (.rbxm/.rbxl) & XML (.rbxmx/.rbxlx) codec\n" +
+                        "• Interactive 3D Viewport, Explorer CRUD & Property Inspector\n" +
+                        "• Luau Syntax Editor with Roblox Cloud Execution\n" +
+                        "• Roblox OAuth 2.0 PKCE + Open Cloud API Integration & Docs",
+                    fontSize = 12.sp,
+                    color = ForktColors.TextSecondary
+                )
+
+                Text(
+                    "Active Project: ${vm.project.displayName} (${vm.project.countInstances()} instances)",
+                    fontSize = 11.sp,
+                    fontFamily = JetBrainsMonoFamily,
+                    color = ForktColors.AccentEmerald
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) { Text("Close") }
         }
-        node.children.forEach { TreeNode(it, depth + 1) }
-    }
+    )
+}
+
+private fun iconForTab(tab: StudioTab): ImageVector = when (tab) {
+    StudioTab.EXPLORER -> Icons.Default.AccountTree
+    StudioTab.VIEWPORT -> Icons.Default.ViewInAr
+    StudioTab.SCRIPT -> Icons.Default.Code
+    StudioTab.PROPERTIES -> Icons.Default.Tune
+    StudioTab.CLOUD -> Icons.Default.Cloud
 }

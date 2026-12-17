@@ -1,78 +1,81 @@
 package com.forkt.studio.data
 
-import android.util.Xml
-import org.xmlpull.v1.XmlPullParser
-import java.io.ByteArrayInputStream
-import java.nio.charset.Charset
+import com.forkt.studio.data.codec.RobloxBinaryCodec
+import com.forkt.studio.data.codec.RobloxXmlCodec
+import com.forkt.studio.data.model.RobloxFormat
+import com.forkt.studio.data.model.RobloxProject
 import java.util.Locale
 
-/**
- * Safe first-stage file engine.
- * Binary files are retained byte-for-byte; this class does not decode Roblox binary chunks.
- */
 object RobloxFileEngine {
-    fun inspect(displayName: String, bytes: ByteArray): RobloxDocument {
+
+    fun detectFormat(displayName: String, bytes: ByteArray): RobloxFormat {
+        if (RobloxBinaryCodec.isBinaryRoblox(bytes)) {
+            val ext = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            return if (ext == "rbxl") RobloxFormat.RBXL else RobloxFormat.RBXM
+        }
+        val head = bytes.take(256).toByteArray().toString(Charsets.UTF_8).trimStart()
         val ext = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        val kind = when (ext) {
-            "rbxm" -> RobloxFileKind.RBXM
-            "rbxl" -> RobloxFileKind.RBXL
-            "rbxmx" -> RobloxFileKind.RBXMX
-            "rbxlx" -> RobloxFileKind.RBXLX
-            else -> detectBySignature(bytes)
-        }
-
-        val isXml = kind == RobloxFileKind.RBXMX || kind == RobloxFileKind.RBXLX
-        val tree = if (isXml) runCatching { parseXmlHierarchy(bytes) }.getOrDefault(emptyList()) else emptyList()
-        val note = when (kind) {
-            RobloxFileKind.RBXM, RobloxFileKind.RBXL ->
-                "Binary document recognized. Original bytes are preserved for export; structural editing is not implemented yet."
-            RobloxFileKind.RBXMX, RobloxFileKind.RBXLX ->
-                if (tree.isNotEmpty()) "XML hierarchy parsed in read-only mode. Original bytes are preserved for export."
-                else "XML document recognized, but no hierarchy could be extracted. Original bytes are preserved."
-            RobloxFileKind.UNKNOWN -> "Unrecognized extension/signature. File is retained unchanged; verify that it is a Roblox file."
-        }
-        return RobloxDocument(displayName, kind, bytes, tree, note)
-    }
-
-    private fun detectBySignature(bytes: ByteArray): RobloxFileKind {
-        val header = bytes.take(16).toByteArray().toString(Charsets.US_ASCII)
-        return when {
-            header.startsWith("<roblox") || header.contains("<roblox") -> RobloxFileKind.RBXMX
-            header.startsWith("<") && header.contains("roblox") -> RobloxFileKind.RBXLX
-            header.startsWith("<roblox!") -> RobloxFileKind.RBXM
-            else -> RobloxFileKind.UNKNOWN
-        }
-    }
-
-    private fun parseXmlHierarchy(bytes: ByteArray): List<RobloxNode> {
-        val parser = Xml.newPullParser()
-        parser.setInput(ByteArrayInputStream(bytes), "UTF-8")
-        val roots = mutableListOf<MutableNode>()
-        val stack = ArrayDeque<MutableNode>()
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG && parser.name == "Item") {
-                val cls = parser.getAttributeValue(null, "class") ?: "Instance"
-                val node = MutableNode(cls, cls)
-                if (stack.isEmpty()) roots += node else stack.last().children += node
-                stack.addLast(node)
-            } else if (event == XmlPullParser.START_TAG && parser.name == "string" &&
-                parser.getAttributeValue(null, "name") == "Name" && stack.isNotEmpty()) {
-                val value = parser.nextText()
-                if (value.isNotBlank()) stack.last().name = value
-            } else if (event == XmlPullParser.END_TAG && parser.name == "Item" && stack.isNotEmpty()) {
-                stack.removeLast()
+        if (head.startsWith("<roblox")) {
+            return when (ext) {
+                "rbxlx" -> RobloxFormat.RBXLX
+                "rbxmx" -> RobloxFormat.RBXMX
+                else -> if (head.contains("Workspace") || head.contains("ServerScriptService")) {
+                    RobloxFormat.RBXLX
+                } else {
+                    RobloxFormat.RBXMX
+                }
             }
-            event = parser.next()
         }
-        return roots.map { it.freeze() }
+        return when (ext) {
+            "rbxm" -> RobloxFormat.RBXM
+            "rbxl" -> RobloxFormat.RBXL
+            "rbxmx" -> RobloxFormat.RBXMX
+            "rbxlx" -> RobloxFormat.RBXLX
+            else -> RobloxFormat.UNKNOWN
+        }
     }
 
-    private data class MutableNode(
-        var name: String,
-        val className: String,
-        val children: MutableList<MutableNode> = mutableListOf()
-    ) {
-        fun freeze() = RobloxNode(name, className, children.map { it.freeze() })
+    fun openProject(
+        displayName: String,
+        bytes: ByteArray,
+        sourceUriString: String? = null
+    ): RobloxProject {
+        val format = detectFormat(displayName, bytes)
+        val project = when (format) {
+            RobloxFormat.RBXM, RobloxFormat.RBXL -> {
+                RobloxBinaryCodec.decode(displayName, bytes, format)
+            }
+            RobloxFormat.RBXMX, RobloxFormat.RBXLX -> {
+                RobloxXmlCodec.decode(displayName, bytes, format)
+            }
+            RobloxFormat.UNKNOWN -> {
+                // Attempt XML decode if text looks like XML, otherwise fail cleanly
+                val head = bytes.take(64).toByteArray().toString(Charsets.UTF_8).trimStart()
+                if (head.startsWith("<")) {
+                    RobloxXmlCodec.decode(displayName, bytes, RobloxFormat.RBXMX)
+                } else {
+                    error("Unrecognized Roblox file format for '$displayName'")
+                }
+            }
+        }
+        return project.copy(sourceUriString = sourceUriString, isDirty = false)
+    }
+
+    fun encodeProject(
+        project: RobloxProject,
+        targetFormat: RobloxFormat = project.format
+    ): ByteArray {
+        val effectiveFormat = if (targetFormat == RobloxFormat.UNKNOWN) RobloxFormat.RBXLX else targetFormat
+        return if (effectiveFormat.isBinary) {
+            RobloxBinaryCodec.encode(project.copy(format = effectiveFormat))
+        } else {
+            RobloxXmlCodec.encode(project.copy(format = effectiveFormat))
+        }
+    }
+
+    fun suggestedFileName(project: RobloxProject, targetFormat: RobloxFormat = project.format): String {
+        val base = project.displayName.substringBeforeLast('.', project.displayName).ifBlank { "ForktProject" }
+        val ext = targetFormat.extension.ifBlank { "rbxlx" }
+        return "$base.$ext"
     }
 }

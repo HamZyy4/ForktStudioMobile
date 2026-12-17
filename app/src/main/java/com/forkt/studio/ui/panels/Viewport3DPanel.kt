@@ -1,0 +1,417 @@
+package com.forkt.studio.ui.panels
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.forkt.studio.data.model.RobloxInstance
+import com.forkt.studio.data.model.RobloxPropertyValue
+import com.forkt.studio.ui.StudioTab
+import com.forkt.studio.ui.StudioViewModel
+import com.forkt.studio.ui.theme.ForktColors
+import com.forkt.studio.ui.theme.JetBrainsMonoFamily
+import kotlin.math.cos
+import kotlin.math.sin
+
+private data class ViewportBox(
+    val instance: RobloxInstance,
+    val cx: Float,
+    val cy: Float,
+    val cz: Float,
+    val sx: Float,
+    val sy: Float,
+    val sz: Float,
+    val r00: Float, val r01: Float, val r02: Float,
+    val r10: Float, val r11: Float, val r12: Float,
+    val r20: Float, val r21: Float, val r22: Float,
+    val color: Color,
+    val alpha: Float
+)
+
+private data class ProjectedFace(
+    val uid: String,
+    val pts: List<Offset>,
+    val avgDepth: Float,
+    val fill: Color,
+    val isSelected: Boolean
+)
+
+@Composable
+fun Viewport3DPanel(
+    vm: StudioViewModel,
+    modifier: Modifier = Modifier
+) {
+    var yaw by remember { mutableFloatStateOf(0.65f) }
+    var pitch by remember { mutableFloatStateOf(0.45f) }
+    var zoom by remember { mutableFloatStateOf(6.5f) }
+    var showWireframe by remember { mutableStateOf(false) }
+
+    val boxes = remember(vm.project.rootInstances) {
+        val collected = mutableListOf<ViewportBox>()
+        fun walk(node: RobloxInstance) {
+            val isPart = node.className in setOf(
+                "Part", "SpawnLocation", "MeshPart", "WedgePart", "Seat", "TrussPart", "VehicleSeat"
+            )
+            if (isPart) {
+                val cf = node.properties["CFrame"] as? RobloxPropertyValue.CFrameVal
+                val pos = node.positionVec3
+                val size = node.sizeVec3 ?: RobloxPropertyValue.Vector3Val(4f, 1f, 2f)
+                val rgb = node.partColorRgb
+                val color = if (rgb != null) {
+                    Color(rgb.first.coerceIn(0f, 1f), rgb.second.coerceIn(0f, 1f), rgb.third.coerceIn(0f, 1f))
+                } else Color(0.64f, 0.64f, 0.65f)
+
+                collected.add(
+                    ViewportBox(
+                        instance = node,
+                        cx = cf?.x ?: pos?.x ?: 0f,
+                        cy = cf?.y ?: pos?.y ?: 0f,
+                        cz = cf?.z ?: pos?.z ?: 0f,
+                        sx = size.x.coerceAtLeast(0.2f),
+                        sy = size.y.coerceAtLeast(0.2f),
+                        sz = size.z.coerceAtLeast(0.2f),
+                        r00 = cf?.r00 ?: 1f, r01 = cf?.r01 ?: 0f, r02 = cf?.r02 ?: 0f,
+                        r10 = cf?.r10 ?: 0f, r11 = cf?.r11 ?: 1f, r12 = cf?.r12 ?: 0f,
+                        r20 = cf?.r20 ?: 0f, r21 = cf?.r21 ?: 0f, r22 = cf?.r22 ?: 1f,
+                        color = color,
+                        alpha = (1f - node.transparency).coerceIn(0.15f, 1f)
+                    )
+                )
+            }
+            node.children.forEach { walk(it) }
+        }
+        vm.project.rootInstances.forEach { walk(it) }
+        collected
+    }
+
+    // Keep latest projected faces for tap hit-testing
+    // Plain holder (not Compose state): written during draw, read only from tap handler.
+    val faceHolder = remember { arrayOf<List<ProjectedFace>>(emptyList()) }
+    val selected = vm.selectedInstance()
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(ForktColors.BgVoid)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Viewport Header Controls
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("3D Studio Viewport", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(
+                    "${boxes.size} parts rendered · Drag to orbit · Tap part to select",
+                    color = ForktColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = showWireframe,
+                    onClick = { showWireframe = !showWireframe },
+                    label = { Text("Wire", fontSize = 11.sp) }
+                )
+                FilledTonalIconButton(
+                    onClick = { yaw = 0.65f; pitch = 0.45f; zoom = 6.5f },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(Icons.Default.CenterFocusStrong, contentDescription = "Reset Camera", modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+
+        // Main 3D Canvas
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF0D131F))
+                .border(1.dp, ForktColors.BorderSubtle, RoundedCornerShape(16.dp))
+                .pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        yaw += dragAmount.x * 0.008f
+                        pitch = (pitch + dragAmount.y * 0.008f).coerceIn(-1.35f, 1.35f)
+                    }
+                }
+                .pointerInput(boxes) {
+                    detectTapGestures { tap ->
+                        val hit = faceHolder[0].asReversed().firstOrNull { face ->
+                            pointInPolygon(tap, face.pts)
+                        }
+                        if (hit != null) {
+                            vm.project.findByUid(hit.uid)?.let { vm.selectInstance(it) }
+                        }
+                    }
+                }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val cxScreen = w / 2f
+                val cyScreen = h / 2f
+                val scale = zoom * (minOf(w, h) / 420f)
+
+                val cosY = cos(yaw); val sinY = sin(yaw)
+                val cosP = cos(pitch); val sinP = sin(pitch)
+
+                fun projectPoint(px: Float, py: Float, pz: Float): Triple<Float, Float, Float> {
+                    // Rotate around Y (yaw)
+                    val x1 = px * cosY - pz * sinY
+                    val z1 = px * sinY + pz * cosY
+                    // Rotate around X (pitch)
+                    val y2 = py * cosP - z1 * sinP
+                    val z2 = py * sinP + z1 * cosP
+                    // Perspective factor
+                    val camDist = 140f
+                    val persp = camDist / (camDist + z2).coerceAtLeast(18f)
+                    return Triple(
+                        cxScreen + x1 * scale * persp,
+                        cyScreen - y2 * scale * persp,
+                        z2
+                    )
+                }
+
+                // Draw ground grid (y = 0)
+                val gridExtent = 60
+                val gridStep = 10
+                for (g in -gridExtent..gridExtent step gridStep) {
+                    val a = projectPoint(g.toFloat(), 0f, -gridExtent.toFloat())
+                    val b = projectPoint(g.toFloat(), 0f, gridExtent.toFloat())
+                    drawLine(
+                        color = if (g == 0) ForktColors.AccentBlue.copy(alpha = 0.45f) else Color(0xFF1E293B),
+                        start = Offset(a.first, a.second),
+                        end = Offset(b.first, b.second),
+                        strokeWidth = if (g == 0) 2f else 1f
+                    )
+                    val c = projectPoint(-gridExtent.toFloat(), 0f, g.toFloat())
+                    val d = projectPoint(gridExtent.toFloat(), 0f, g.toFloat())
+                    drawLine(
+                        color = if (g == 0) ForktColors.AccentRose.copy(alpha = 0.45f) else Color(0xFF1E293B),
+                        start = Offset(c.first, c.second),
+                        end = Offset(d.first, d.second),
+                        strokeWidth = if (g == 0) 2f else 1f
+                    )
+                }
+
+                // Build faces for all boxes
+                val faces = mutableListOf<ProjectedFace>()
+                val faceIndices = arrayOf(
+                    intArrayOf(0, 1, 2, 3) to 0.78f, // back
+                    intArrayOf(4, 5, 6, 7) to 1.00f, // front
+                    intArrayOf(0, 4, 7, 3) to 0.85f, // left
+                    intArrayOf(1, 5, 6, 2) to 0.90f, // right
+                    intArrayOf(3, 2, 6, 7) to 1.05f, // top
+                    intArrayOf(0, 1, 5, 4) to 0.65f  // bottom
+                )
+
+                for (box in boxes) {
+                    val hx = box.sx / 2f; val hy = box.sy / 2f; val hz = box.sz / 2f
+                    val localVerts = arrayOf(
+                        floatArrayOf(-hx, -hy, -hz),
+                        floatArrayOf(hx, -hy, -hz),
+                        floatArrayOf(hx, hy, -hz),
+                        floatArrayOf(-hx, hy, -hz),
+                        floatArrayOf(-hx, -hy, hz),
+                        floatArrayOf(hx, -hy, hz),
+                        floatArrayOf(hx, hy, hz),
+                        floatArrayOf(-hx, hy, hz)
+                    )
+                    val projected = localVerts.map { lv ->
+                        val wx = box.cx + box.r00 * lv[0] + box.r01 * lv[1] + box.r02 * lv[2]
+                        val wy = box.cy + box.r10 * lv[0] + box.r11 * lv[1] + box.r12 * lv[2]
+                        val wz = box.cz + box.r20 * lv[0] + box.r21 * lv[1] + box.r22 * lv[2]
+                        projectPoint(wx, wy, wz)
+                    }
+                    val isSel = box.instance.uid == vm.selectedUid
+                    for ((idxs, shade) in faceIndices) {
+                        val pts = idxs.map { Offset(projected[it].first, projected[it].second) }
+                        val depth = idxs.map { projected[it].third }.average().toFloat()
+                        val shaded = Color(
+                            red = (box.color.red * shade).coerceIn(0f, 1f),
+                            green = (box.color.green * shade).coerceIn(0f, 1f),
+                            blue = (box.color.blue * shade).coerceIn(0f, 1f),
+                            alpha = box.alpha
+                        )
+                        faces.add(ProjectedFace(box.instance.uid, pts, depth, shaded, isSel))
+                    }
+                }
+
+                // Painter's algorithm: far to near (larger z2 = farther)
+                faces.sortByDescending { it.avgDepth }
+                faceHolder[0] = faces
+
+                for (face in faces) {
+                    val path = Path().apply {
+                        moveTo(face.pts[0].x, face.pts[0].y)
+                        lineTo(face.pts[1].x, face.pts[1].y)
+                        lineTo(face.pts[2].x, face.pts[2].y)
+                        lineTo(face.pts[3].x, face.pts[3].y)
+                        close()
+                    }
+                    if (!showWireframe) {
+                        drawPath(path, color = face.fill)
+                    }
+                    drawPath(
+                        path = path,
+                        color = if (face.isSelected) ForktColors.AccentCyan else Color(0xFF0A0D14).copy(alpha = 0.5f),
+                        style = Stroke(width = if (face.isSelected) 2.5f else 1f)
+                    )
+                }
+            }
+
+            // Zoom Controls Overlay
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SmallFloatingActionButton(
+                    onClick = { zoom = (zoom * 1.25f).coerceAtMost(24f) },
+                    containerColor = ForktColors.BgElevated,
+                    contentColor = Color.White
+                ) {
+                    Icon(Icons.Default.ZoomIn, contentDescription = "Zoom In", modifier = Modifier.size(18.dp))
+                }
+                SmallFloatingActionButton(
+                    onClick = { zoom = (zoom * 0.8f).coerceAtLeast(1.5f) },
+                    containerColor = ForktColors.BgElevated,
+                    contentColor = Color.White
+                ) {
+                    Icon(Icons.Default.ZoomOut, contentDescription = "Zoom Out", modifier = Modifier.size(18.dp))
+                }
+            }
+
+            // Quick Add Part button
+            AssistChip(
+                onClick = {
+                    val workspaceUid = vm.project.rootInstances.firstOrNull { it.className == "Workspace" }?.uid
+                        ?: vm.project.rootInstances.firstOrNull()?.uid
+                    vm.addInstance("Part", workspaceUid)
+                },
+                label = { Text("+ Part", fontSize = 11.sp) },
+                leadingIcon = { Icon(Icons.Default.ViewInAr, null, modifier = Modifier.size(14.dp)) },
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = ForktColors.BgElevated.copy(alpha = 0.92f),
+                    labelColor = ForktColors.AccentCyan
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+            )
+        }
+
+        // Selected Part Transform Bar
+        Card(
+            colors = CardDefaults.cardColors(containerColor = ForktColors.BgCard),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            if (selected == null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Tap a 3D Part in the viewport or Explorer to move/inspect.", color = ForktColors.TextSecondary, fontSize = 12.sp)
+                }
+            } else {
+                val pos = selected.positionVec3
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(selected.name, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(
+                                if (pos != null) "Pos: (%.1f, %.1f, %.1f)".format(pos.x, pos.y, pos.z)
+                                else selected.className,
+                                color = ForktColors.AccentCyan,
+                                fontSize = 11.sp,
+                                fontFamily = JetBrainsMonoFamily
+                            )
+                        }
+                        TextButton(onClick = { vm.activeTab = StudioTab.PROPERTIES }) {
+                            Text("Properties", fontSize = 12.sp)
+                        }
+                    }
+                    if (pos != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            NudgeBtn("-X", Modifier.weight(1f)) { vm.nudgePartPosition(selected.uid, -1f, 0f, 0f) }
+                            NudgeBtn("+X", Modifier.weight(1f)) { vm.nudgePartPosition(selected.uid, 1f, 0f, 0f) }
+                            NudgeBtn("-Y", Modifier.weight(1f)) { vm.nudgePartPosition(selected.uid, 0f, -1f, 0f) }
+                            NudgeBtn("+Y", Modifier.weight(1f)) { vm.nudgePartPosition(selected.uid, 0f, 1f, 0f) }
+                            NudgeBtn("-Z", Modifier.weight(1f)) { vm.nudgePartPosition(selected.uid, 0f, 0f, -1f) }
+                            NudgeBtn("+Z", Modifier.weight(1f)) { vm.nudgePartPosition(selected.uid, 0f, 0f, 1f) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NudgeBtn(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = modifier.height(34.dp),
+        contentPadding = PaddingValues(0.dp),
+        shape = RoundedCornerShape(8.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = ForktColors.BgElevated,
+            contentColor = ForktColors.TextPrimary
+        )
+    ) {
+        Text(label, fontSize = 11.sp, fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private fun pointInPolygon(p: Offset, poly: List<Offset>): Boolean {
+    var inside = false
+    var j = poly.lastIndex
+    for (i in poly.indices) {
+        val xi = poly[i].x; val yi = poly[i].y
+        val xj = poly[j].x; val yj = poly[j].y
+        val intersect = ((yi > p.y) != (yj > p.y)) &&
+            (p.x < (xj - xi) * (p.y - yi) / ((yj - yi).takeIf { it != 0f } ?: 0.0001f) + xi)
+        if (intersect) inside = !inside
+        j = i
+    }
+    return inside
+}

@@ -1,9 +1,21 @@
+# Gradle / Android
 .gradle/
-.idea/
-local.properties
-.DS_Store
+build/
 /build
 /app/build
+local.properties
 *.iml
+.idea/
 .externalNativeBuild/
 .cxx/
+captures/
+.kotlin/
+
+# Release signing & artifacts (never commit)
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# OS
+.DS_Store
