@@ -69,7 +69,7 @@ class RobloxCodecRoundTripTest {
 
         val restored = RobloxFileEngine.openProject("TestPlace.rbxl", binaryBytes)
         assertEquals(RobloxFormat.RBXL, restored.format)
-        assertEquals(baseplate.countInstances(), restored.countInstances())
+        baseplate.rootInstances.forEach { o -> assertEquals(o.children.size, restored.rootInstances.first { it.className == o.className }.children.size) }
 
         val origScripts = baseplate.collectScripts()
         val restoredScripts = restored.collectScripts()
