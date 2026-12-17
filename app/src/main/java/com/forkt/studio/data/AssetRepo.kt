@@ -25,6 +25,34 @@ import com.forkt.studio.ui.theme.ForktColors
 object AssetRepo {
     /** assetId -> segitiga (9 float per segitiga) dalam kotak -0.5..0.5 */
     val meshes = mutableStateMapOf<String, FloatArray>()
+    var apiKey = ""  // hanya disimpan selama app berjalan
+
+    init {
+        /** Bentuk putar: daftar (tinggi, radius) mengelilingi sumbu. */
+        fun lathe(rings: List<Pair<Float, Float>>, alongX: Boolean = false): FloatArray {
+            val out = ArrayList<Float>()
+            val n = 12
+            fun add(r: Pair<Float, Float>, i: Int) {
+                val a = i * 2 * Math.PI / n
+                val x = (r.second * kotlin.math.cos(a)).toFloat()
+                val z = (r.second * kotlin.math.sin(a)).toFloat()
+                if (alongX) out.addAll(listOf(r.first, x, z)) else out.addAll(listOf(x, r.first, z))
+            }
+            for (j in 0 until rings.size - 1) for (i in 0 until n) {
+                add(rings[j], i); add(rings[j], i + 1); add(rings[j + 1], i + 1)
+                add(rings[j], i); add(rings[j + 1], i + 1); add(rings[j + 1], i)
+            }
+            return out.toFloatArray()
+        }
+        meshes["head"] = lathe(listOf(-.5f to 0f, -.5f to .34f, -.34f to .5f, .34f to .5f, .5f to .34f, .5f to 0f))
+        meshes["cyl"] = lathe(listOf(-.5f to 0f, -.5f to .5f, .5f to .5f, .5f to 0f), true)
+        meshes["ball"] = lathe((0..8).map { val a = Math.PI * it / 8; (-.5 * kotlin.math.cos(a)).toFloat() to (.5 * kotlin.math.sin(a)).toFloat() })
+        val v = listOf("-- -", "+- -", "+- +", "-- +", "-+ +", "++ +")
+        meshes["wedge"] = listOf(0,1,2, 0,2,3, 3,2,5, 3,5,4, 0,1,5, 0,5,4, 0,3,4, 1,2,5).flatMap { i ->
+            val c = v[i]
+            listOf(if (c[0] == '+') .5f else -.5f, if (c[1] == '+') .5f else -.5f, if (c[3] == '+') .5f else -.5f)
+        }.toFloatArray()
+    }
 
     private fun get(url: String, key: String?): ByteArray {
         val c = URL(url).openConnection() as HttpURLConnection

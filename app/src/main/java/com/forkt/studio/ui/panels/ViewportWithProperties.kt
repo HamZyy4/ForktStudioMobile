@@ -1,5 +1,6 @@
 package com.forkt.studio.ui.panels
 
+import com.forkt.studio.data.AssetRepo
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.core.animateDpAsState
@@ -35,6 +36,9 @@ fun ViewportWithProperties(vm: StudioViewModel) {
         var askImport by remember { mutableStateOf(false) }
         var showGui by remember { mutableStateOf(false) }
 
+        LaunchedEffect(vm.project.rootInstances) {
+            if (AssetRepo.apiKey.isNotEmpty()) loadSceneMeshes(vm, AssetRepo.apiKey)
+        }
         Viewport3DPanel(vm, Modifier.padding(bottom = closed))
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(height)
@@ -55,7 +59,7 @@ fun ViewportWithProperties(vm: StudioViewModel) {
                 ).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("═  " + (vm.selectedInstance()?.name ?: "Properti"), Modifier.width(90.dp), maxLines = 1)
+                Text("═  " + (vm.selectedInstance()?.name ?: "Properti"), Modifier.width(90.dp), color = ForktColors.TextPrimary, maxLines = 1)
                 Box {
                     var menu by remember { mutableStateOf(false) }
                     TextButton(onClick = { menu = true }) { Text("Plugin") }

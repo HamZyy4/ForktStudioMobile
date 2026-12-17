@@ -1,5 +1,6 @@
 package com.forkt.studio.ui.panels
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -24,11 +25,35 @@ import com.forkt.studio.ui.theme.ForktColors
 private fun meshId(n: RobloxInstance): String? =
     (n.properties["MeshId"] ?: n.properties["MeshContent"])?.toString()?.let { Regex("\\d{5,}").find(it)?.value }
 
-fun meshKey(n: RobloxInstance): String = meshId(n).orEmpty()
+fun meshKey(n: RobloxInstance): String {
+    meshId(n)?.let { if (AssetRepo.meshes.containsKey(it)) return it }
+    val special = n.children.firstOrNull { it.className == "SpecialMesh" }
+    if (special != null) {
+        meshId(special)?.let { if (AssetRepo.meshes.containsKey(it)) return it }
+        return when ((special.properties["MeshType"] as? RobloxPropertyValue.EnumVal)?.value ?: 0) {
+            0 -> "head"; 2 -> "wedge"; 3 -> "ball"; 4 -> "head"; else -> ""
+        }
+    }
+    if (n.className == "WedgePart") return "wedge"
+    return when ((n.properties["shape"] as? RobloxPropertyValue.EnumVal)?.value) { 0 -> "ball"; 2 -> "cyl"; else -> "" }
+}
+
+suspend fun loadSceneMeshes(vm: StudioViewModel, key: String): String {
+    val ids = mutableSetOf<String>()
+    fun walk(n: RobloxInstance) { meshId(n)?.let(ids::add); n.children.forEach(::walk) }
+    vm.project.rootInstances.forEach(::walk)
+    var error = ""
+    for (m in ids.filterNot(AssetRepo.meshes::containsKey)) {
+        try {
+            AssetRepo.meshes[m] = withContext(Dispatchers.IO) { AssetRepo.parseMesh(AssetRepo.download(m, key)) }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { error = "\nMesh $m: ${e.message}" }
+    }
+    return "${ids.count(AssetRepo.meshes::containsKey)} dari ${ids.size} mesh dimuat$error"
+}
 
 @Composable
 fun AssetImportDialog(vm: StudioViewModel, onClose: () -> Unit) {
-    var key by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf(AssetRepo.apiKey) }
     var id by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -47,7 +72,7 @@ fun AssetImportDialog(vm: StudioViewModel, onClose: () -> Unit) {
         title = { Text("Asset Roblox") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(key, { key = it.trim() }, label = { Text("API key (legacy-asset:manage)") }, singleLine = true,
+                OutlinedTextField(key, { key = it.trim(); AssetRepo.apiKey = key }, label = { Text("API key (legacy-asset:manage)") }, singleLine = true,
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
                 OutlinedTextField(id, { id = it.filter(Char::isDigit) }, label = { Text("Model Asset ID") }, singleLine = true)
                 Button(enabled = !busy && key.isNotEmpty() && id.isNotEmpty(), onClick = {
@@ -63,17 +88,7 @@ fun AssetImportDialog(vm: StudioViewModel, onClose: () -> Unit) {
                     }
                 }) { Text("Import model") }
                 OutlinedButton(enabled = !busy && key.isNotEmpty(), onClick = {
-                    run {
-                        val ids = mutableSetOf<String>()
-                        fun walk(n: RobloxInstance) { meshId(n)?.let(ids::add); n.children.forEach(::walk) }
-                        vm.project.rootInstances.forEach(::walk)
-                        var ok = 0
-                        for (m in ids) {
-                            val mesh = withContext(Dispatchers.IO) { runCatching { AssetRepo.parseMesh(AssetRepo.download(m, key)) }.getOrNull() }
-                            if (mesh != null) { AssetRepo.meshes[m] = mesh; ok++ }
-                        }
-                        "$ok dari ${ids.size} mesh dimuat"
-                    }
+                    run { loadSceneMeshes(vm, key) }
                 }) { Text("Muat mesh di preview") }
                 Text(status, fontSize = 12.sp)
             }
@@ -99,7 +114,7 @@ fun ScriptWorkspace(vm: StudioViewModel) {
     Column(Modifier.fillMaxSize()) {
         Surface(color = ForktColors.BgPanel, onClick = { browse = !browse }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text((if (browse) "▾ " else "▸ ") + "Explorer Script (${scripts.size})", fontWeight = FontWeight.Bold)
+                Text((if (browse) "▾ " else "▸ ") + "Explorer Script (${scripts.size})", color = Color.White, fontWeight = FontWeight.Bold)
                 current?.let { Text("${it.first} › ${it.second.name}", fontSize = 11.sp, color = ForktColors.TextSecondary) }
             }
         }
@@ -108,7 +123,7 @@ fun ScriptWorkspace(vm: StudioViewModel) {
                 scripts.groupBy { it.first }.forEach { (path, list) ->
                     item { Text("📁 $path", Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp), color = ForktColors.AccentCyan, fontSize = 12.sp) }
                     items(list, key = { it.second.uid }) { (_, s) ->
-                        Text("📄 ${s.name}  ·  ${s.className}",
+                        Text("📄 ${s.name}  ·  ${s.className}", color = Color.White,
                             Modifier.fillMaxWidth().clickable { vm.openScriptInEditor(s); browse = false }.padding(32.dp, 10.dp))
                     }
                 }
@@ -189,28 +204,52 @@ fun Splash(content: @Composable () -> Unit) {
 @Composable
 private fun rememberSaveableFlag() = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
+private val changelog = listOf(
+    "Terbaru" to listOf("Color picker untuk properti warna", "Nama script di Explorer Script terlihat", "Bentuk Head, Ball, Cylinder, Wedge di preview", "SpecialMesh didukung, mesh dimuat otomatis", "Properti bawaan GUI dan lampu"),
+    "Sebelumnya" to listOf("Impor model lewat Asset ID", "Explorer Script dan preview StarterGui", "Service utama selalu ada", "Editor native untuk script besar")
+)
+
 @Composable
 fun CreditsDialog(onDismiss: () -> Unit) {
     val uri = LocalUriHandler.current
+    var logs by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.clip(RoundedCornerShape(28.dp))
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF1E1B4B), Color(0xFF0B1020))))
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.clip(RoundedCornerShape(28.dp)).background(Color(0xFF0F1224)).animateContentSize()
         ) {
-            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.forkt.studio.R.drawable.ic_logo), null,
-                Modifier.size(88.dp).clip(RoundedCornerShape(22.dp)))
-            Text("Forkt Studio Mobile", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-            Text("by ForktHubX · @sukitovone", color = Color(0xFFA5B4FC), fontSize = 13.sp)
-            listOf(
-                Triple("Saluran WhatsApp", "https://whatsapp.com/channel/0029VbDd3WGCnA7vWfsEBE3y", Color(0xFF16A34A)),
-                Triple("Discord", "https://discord.gg/wCVUTHgsQV", Color(0xFF5865F2))
-            ).forEach { (label, link, tint) ->
-                Button(onClick = { uri.openUri(link) }, Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = tint)) { Text(label) }
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF7C3AED))))
+                    .padding(20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.forkt.studio.R.drawable.ic_logo), null,
+                    Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)))
+                Column(Modifier.padding(start = 14.dp)) {
+                    Text("Forkt Studio", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    Text("ForktHubX · @sukitovone", color = Color(0xFFDDE3FF), fontSize = 12.sp)
+                }
             }
-            TextButton(onClick = onDismiss) { Text("Tutup") }
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !logs, onClick = { logs = false }, label = { Text("Tentang") })
+                FilterChip(selected = logs, onClick = { logs = true }, label = { Text("Change Log") })
+            }
+            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                if (logs) changelog.forEach { (title, items) ->
+                    Text(title, color = Color(0xFFA5B4FC), fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 6.dp))
+                    items.forEach { Text("•  $it", color = Color.White, fontSize = 13.sp) }
+                } else {
+                    Text("Editor file Roblox di Android. Ikuti komunitas kami:", color = Color.White, fontSize = 13.sp)
+                    listOf(
+                        Triple("Saluran WhatsApp", "https://whatsapp.com/channel/0029VbDd3WGCnA7vWfsEBE3y", Color(0xFF16A34A)),
+                        Triple("Server Discord", "https://discord.gg/wCVUTHgsQV", Color(0xFF5865F2))
+                    ).forEach { (label, link, tint) ->
+                        Button(onClick = { uri.openUri(link) }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                            shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = tint)) { Text(label) }
+                    }
+                }
+            }
+            TextButton(onClick = onDismiss, Modifier.align(Alignment.End).padding(8.dp)) { Text("Tutup") }
         }
     }
 }

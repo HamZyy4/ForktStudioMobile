@@ -51,7 +51,29 @@ object RobloxTemplates {
     )
 
     private fun plain(name: String, group: String) = RobloxClassSpec(name, group, name) {
-        linkedMapOf("Name" to RobloxPropertyValue.StringVal(name))
+        linkedMapOf<String, RobloxPropertyValue>("Name" to RobloxPropertyValue.StringVal(name)).apply { putAll(defaults(name)) }
+    }
+
+    private fun defaults(name: String): Map<String, RobloxPropertyValue> {
+        return when {
+            name in setOf("Frame", "TextLabel", "TextButton", "TextBox", "ImageLabel", "ImageButton", "ScrollingFrame") -> buildMap {
+                put("Size", RobloxPropertyValue.UDim2Val(0f, 200, 0f, 50))
+                put("Position", RobloxPropertyValue.UDim2Val(0f, 0, 0f, 0))
+                put("AnchorPoint", RobloxPropertyValue.Vector2Val(0f, 0f))
+                put("BackgroundColor3", RobloxPropertyValue.Color3Val(1f, 1f, 1f))
+                put("BackgroundTransparency", RobloxPropertyValue.Float32Val(0f))
+                put("Visible", RobloxPropertyValue.BoolVal(true))
+                put("ZIndex", RobloxPropertyValue.Int32Val(1))
+                if (name.startsWith("Text")) {
+                    put("Text", RobloxPropertyValue.StringVal(name))
+                    put("TextColor3", RobloxPropertyValue.Color3Val(0f, 0f, 0f))
+                }
+                if (name.startsWith("Image")) put("Image", RobloxPropertyValue.ContentIdVal(""))
+            }
+            name.endsWith("Light") -> mapOf("Brightness" to RobloxPropertyValue.Float32Val(1f), "Color" to RobloxPropertyValue.Color3Val(1f, 1f, 1f),
+                "Range" to RobloxPropertyValue.Float32Val(8f), "Enabled" to RobloxPropertyValue.BoolVal(true), "Shadows" to RobloxPropertyValue.BoolVal(false))
+            else -> emptyMap()
+        }
     }
 
     private val baseClasses: List<RobloxClassSpec> = listOf(

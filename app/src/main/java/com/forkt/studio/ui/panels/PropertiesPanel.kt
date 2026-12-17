@@ -384,7 +384,7 @@ private fun PropertyEditorCard(
                 }
 
                 is RobloxPropertyValue.Color3Val -> {
-                    ColorSlidersEditor(
+                    ColorPickerEditor(
                         r = value.r.coerceIn(0f, 1f),
                         g = value.g.coerceIn(0f, 1f),
                         b = value.b.coerceIn(0f, 1f)
@@ -394,7 +394,7 @@ private fun PropertyEditorCard(
                 }
 
                 is RobloxPropertyValue.Color3uint8Val -> {
-                    ColorSlidersEditor(
+                    ColorPickerEditor(
                         r = value.r / 255f,
                         g = value.g / 255f,
                         b = value.b / 255f

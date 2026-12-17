@@ -260,7 +260,11 @@ fun Viewport3DPanel(
                                 )
                             }
                             val pts = tri.map { Offset(it.first, it.second) }
-                            val light = 0.7f + 0.3f * ((t / 9) % 3) / 2f
+                            val ax = (mesh[t + 3] - mesh[t]) * box.sx; val ay = (mesh[t + 4] - mesh[t + 1]) * box.sy; val az = (mesh[t + 5] - mesh[t + 2]) * box.sz
+                            val bx = (mesh[t + 6] - mesh[t]) * box.sx; val by = (mesh[t + 7] - mesh[t + 1]) * box.sy; val bz = (mesh[t + 8] - mesh[t + 2]) * box.sz
+                            val nx = ay * bz - az * by; val ny = az * bx - ax * bz; val nz = ax * by - ay * bx
+                            val len = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(0.0001f)
+                            val light = 0.65f + 0.35f * kotlin.math.abs(box.r10 * nx + box.r11 * ny + box.r12 * nz) / len
                             faces.add(ProjectedFace(box.instance.uid, pts + pts[2], (tri[0].third + tri[1].third + tri[2].third) / 3f,
                                 Color(box.color.red * light, box.color.green * light, box.color.blue * light, box.alpha),
                                 box.instance.uid == vm.selectedUid))
@@ -313,7 +317,7 @@ fun Viewport3DPanel(
                     if (!showWireframe) {
                         drawPath(path, color = face.fill)
                     }
-                    drawPath(
+                    if (showWireframe || face.isSelected || face.pts[2] != face.pts[3]) drawPath(
                         path = path,
                         color = if (face.isSelected) ForktColors.AccentCyan else Color(0xFF0A0D14).copy(alpha = 0.5f),
                         style = Stroke(width = if (face.isSelected) 2.5f else 1f)
